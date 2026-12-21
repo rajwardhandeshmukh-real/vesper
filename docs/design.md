@@ -204,6 +204,14 @@ when chosen in System Settings.
   afresh next time. The host's sandbox may read the whole disk, so it reads the app's state folder.
   `Vesper.saver` with the same scene, reading the state the app writes to
   `~/Library/Application Support/Inkbloom`. If the app isn't running, it shows the last song's flower.
+- **Releases:** free and open source under the MIT License, downloaded from GitHub Releases
+  (rajwardhandeshmukh-real/vesper). `Bloom/scripts/release.sh` builds one universal app and saver
+  (arm64 and x86_64, compiled twice with the command-line tools and joined with `lipo`), signed ad hoc,
+  as `Vesper-X.dmg` (the app, an Applications link, the saver and "Read Me First.txt"), plain zips and
+  `SHA256SUMS.txt`; `--publish` tags `vX` and publishes with the notes from CHANGELOG.md. The version
+  lives in both Info.plists. There is no Apple developer account, so the app is not notarized:
+  downloaders allow it once with Open Anyway in Privacy & Security (Control-click › Open no longer
+  works since macOS 15). Requests to LRCLIB say `Vesper/<version> (<repo URL>)`, as LRCLIB asks.
 
 ## Left to the builder
 Exact sizes, lighting, animation curves, layout proportions, file names.

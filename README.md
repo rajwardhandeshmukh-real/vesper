@@ -4,6 +4,9 @@
 and turns it into a living picture: a 3D flower grown from the song's title, circled by three green
 dragons, beside the lyrics lighting up as they are sung, over a moving gradient of the album's colours.
 
+**[⬇ Download Vesper for Mac](https://github.com/rajwardhandeshmukh-real/vesper/releases/latest)**
+(free, macOS 15 or later, Apple silicon or Intel)
+
 ![Vesper playing a song](docs/screenshots/playing.jpg)
 
 ## What it does
@@ -26,26 +29,84 @@ dragons, beside the lyrics lighting up as they are sung, over a moving gradient 
 |---|---|---|
 | ![Launch splash](docs/screenshots/splash.jpg) | ![Three dots](docs/screenshots/dots.jpg) | ![Dragon's view](docs/screenshots/riding.jpg) |
 
-## Build and run
+## Install
 
-Needs macOS 15 or later on Apple silicon, the Music app, and the Swift command-line tools
-(`xcode-select --install`); Xcode is not needed.
+1. Download **Vesper-x.y.z.dmg** from the [latest release](https://github.com/rajwardhandeshmukh-real/vesper/releases/latest)
+   and open it.
+2. Drag **Vesper** onto **Applications**.
+3. Open Vesper. The first time, macOS says it could not check Vesper for malware. That is because
+   Vesper is a free app that is not notarized by Apple (notarizing needs a paid Apple developer
+   account). Click **Done**, open **System Settings › Privacy & Security**, scroll down to
+   *"Vesper" was blocked*, click **Open Anyway** and confirm. You only do this once.
+4. When Vesper asks to control **Music**, click **OK**, then play a song in Music.
+   (To change it later: System Settings › Privacy & Security › Automation › Vesper.)
+
+**Screen saver (optional):** double-click **Vesper.saver** in the disk image, then choose Vesper in
+System Settings › Screen Saver. If macOS blocks it, use **Open Anyway** as in step 3.
+
+Each release also has plain zips of the app and the screen saver, and `SHA256SUMS.txt` to check a
+download with `shasum -a 256 -c SHA256SUMS.txt`.
+
+**Needs** macOS 15 or later on an Apple silicon or Intel Mac, the Music app (an Apple Music
+subscription or your own library), and the internet for lyrics and album art.
+
+## Using it
+
+Vesper follows Music on its own: play, skip or seek in Music, or with Vesper's buttons, and it keeps up.
+
+| Keys | Does |
+|---|---|
+| Space | Play or pause |
+| ⌘→ / ⌘← | Next / previous song |
+| ⌃⌘F | Full screen (Esc to leave) |
+| ⌘= / ⌘- / ⌘0 | Zoom in / out / back to the normal view (or pinch, or scroll) |
+| ⌘R | Ride a dragon (or click one; Esc to get off) |
+| ⌘E | Preview the ending fire |
+| ⌘D | Preview a big moment |
+
+## Privacy
+
+Vesper has no accounts, ads, analytics or tracking. To find a song's lyrics, artwork and tempo it
+sends only the song's title, artist, album and length to [LRCLIB](https://lrclib.net) and to Apple's
+iTunes Search API (with your Mac's region, so Apple looks in the right store), and downloads the
+song's public 30-second preview from Apple. It never records
+sound. What it keeps is in `~/Library/Application Support/Inkbloom`.
+
+## Uninstall
+
+Drag Vesper from Applications to the Trash, and delete `~/Library/Application Support/Inkbloom`.
+For the screen saver, delete `~/Library/Screen Savers/Vesper.saver`.
+
+## Build from source
+
+Needs macOS 15 or later, the Music app, and the Swift command-line tools (`xcode-select --install`);
+Xcode is not needed.
 
 ```bash
 cd Bloom
-./build.sh                 # builds Bloom/build/Vesper.app (and an optional screen saver)
+./build.sh                 # builds Bloom/build/Vesper.app for this Mac (and installs the screen saver)
 open build/Vesper.app
 ```
 
-The first time, macOS asks to let Vesper control Music. Run the tests with `./scripts/test.sh`.
+Run the tests with `./scripts/test.sh`. `./scripts/release.sh` builds the downloads (one app for
+Apple silicon and Intel, as a disk image and zips) into `Bloom/dist`; with `--publish` it also tags the
+version from `Resources/App-Info.plist` and publishes a GitHub release with notes from
+[CHANGELOG.md](CHANGELOG.md).
 
 Lyrics come from [LRCLIB](https://lrclib.net) and artwork from Apple's iTunes Search API; Vesper
 compares every LRCLIB upload of a song and uses the timing the careful ones agree on.
 
-## Layout
+### Layout
 
 - `Bloom/Sources/BloomCore`: the scene (flower, dragons, fire, camera), the lyrics, beats and colours
 - `Bloom/Sources/BloomApp`: the app: following Music, fetching lyrics and artwork, the window
 - `Bloom/Sources/BloomSaver`: the optional screen saver
 - `Bloom/Sources/BloomPreview`: renders stills, video and checks (`--ui`, `--stills`, `--fire`, `--fireswap`)
 - `docs/design.md`: the design and the decisions behind it
+
+## License
+
+Vesper is free and open source under the [MIT License](LICENSE).
+
+Vesper is not made by or affiliated with Apple. Apple Music is a trademark of Apple Inc. Vesper
+includes no lyrics or album art; it fetches them while you listen, and they belong to their owners.

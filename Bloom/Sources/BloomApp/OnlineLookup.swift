@@ -8,7 +8,9 @@ import BloomCore
 enum OnlineLookup {
     private static let session: URLSession = {
         let c = URLSessionConfiguration.default
-        c.httpAdditionalHeaders = ["User-Agent": "Vesper/1.0 (personal lyrics visualiser)"]
+        // Who is asking, as LRCLIB asks apps to say: name, version and home page.
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        c.httpAdditionalHeaders = ["User-Agent": "Vesper/\(version) (https://github.com/rajwardhandeshmukh-real/vesper)"]
         c.timeoutIntervalForRequest = 12
         return URLSession(configuration: c)
     }()

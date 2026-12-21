@@ -13,3 +13,4 @@ Bloom/.build/
 
 # Old stills from earlier builds (current screenshots are in docs/screenshots)
 /Vesper *.jpg
+Bloom/dist/

@@ -1,0 +1,24 @@
+VESPER: a flower for every song
+
+To install
+  Drag Vesper onto Applications.
+
+The first time you open it
+  macOS says it could not check Vesper for malware. That is because Vesper is a free app that
+  is not notarized by Apple (notarizing needs a paid Apple developer account).
+  1. Click Done.
+  2. Open System Settings > Privacy & Security.
+  3. Scroll down to "Vesper" was blocked, click Open Anyway, and confirm.
+  You only do this once.
+
+  When Vesper asks to control Music, click OK. Then play a song in Music.
+  (Changed your mind? System Settings > Privacy & Security > Automation > Vesper > Music.)
+
+The screen saver (optional)
+  Double-click Vesper.saver, then choose Vesper in System Settings > Screen Saver.
+  If macOS blocks it, use Open Anyway in Privacy & Security as above.
+
+Needs macOS 15 or later on an Apple silicon or Intel Mac, the Music app, and the internet for
+lyrics and album art.
+
+More: https://github.com/rajwardhandeshmukh-real/vesper
