@@ -1,0 +1,260 @@
+/* Vesper's website: the app's own look. Wine-dark like its backdrop, its serif, and words that
+   glow rose when they are sung. The one bold thing is the hero, which is the app itself. */
+
+:root {
+  --night: #22030f;        /* the page, the backdrop's darkest edge */
+  --wine: #3d0a1f;         /* the backdrop near the flower */
+  --rose: #ff74b4;         /* a sung letter's glow, the logo's bloom */
+  --petal: #f8bbd0;
+  --leaf: #6dfab0;         /* the logo's stem */
+  --ink: #fff3f8;
+  --muted: rgba(255, 228, 240, 0.7);
+  --line: rgba(255, 190, 220, 0.14);
+  --serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --gutter: clamp(1.25rem, 5vw, 4.5rem);
+  /* The left edge everything lines up on: the gutter, or wider to centre a 72rem column. */
+  --edge: max(var(--gutter), calc((100% - 72rem) / 2));
+}
+
+* { box-sizing: border-box; }
+html { background: var(--night); color: var(--ink); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.125rem;
+  line-height: 1.65;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+img, video { display: block; max-width: 100%; }
+a { color: var(--petal); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { color: #fff; }
+:focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; border-radius: 4px; }
+em { font-style: italic; color: #fff; }
+
+/* Hero: the app playing a song called "Vesper", with the headline where its lyrics would be. */
+
+.hero {
+  position: relative;
+  min-height: max(40rem, 100svh);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 50%;
+  z-index: -2;
+  background: var(--wine);
+}
+.hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, rgba(34, 3, 15, 0.62) 0%, rgba(34, 3, 15, 0.4) 32%, rgba(34, 3, 15, 0) 56%),
+    linear-gradient(180deg, rgba(34, 3, 15, 0) 72%, var(--night) 100%);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem var(--edge);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 1.3rem;
+  letter-spacing: 0.02em;
+}
+.brand img { width: 36px; height: 36px; }
+.nav ul { display: flex; gap: clamp(1rem, 3vw, 2rem); margin: 0; padding: 0; list-style: none; }
+.nav ul a { color: var(--muted); text-decoration: none; font-size: 1rem; }
+.nav ul a:hover { color: #fff; }
+
+.hero-text {
+  align-self: center;
+  width: 100%;
+  padding: 2rem var(--edge) 6rem;
+}
+
+/* The headline is set like a Vesper lyric: semibold serif, a little taller than wide. */
+.sung {
+  margin: 0 0 1.5rem;
+  font-weight: 600;
+  font-size: clamp(3rem, 7.2vw, 6rem);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  transform: scaleY(1.1);
+  transform-origin: left bottom;
+  color: #fff;
+  text-shadow: 0 0 0.32em rgba(255, 116, 180, 0.55), 0 0 0.06em rgba(255, 255, 255, 0.5);
+}
+.sung .word { display: inline-block; white-space: nowrap; }
+.sung .letter { display: inline-block; }
+/* While it is being sung (set by site.js), each letter waits dim, then lights up in turn. */
+.sung.singing .letter {
+  color: rgba(255, 236, 244, 0.3);
+  text-shadow: none;
+  animation: sing 0.55s ease-out forwards;
+  animation-delay: calc(var(--i) * 60ms + 450ms);
+}
+@keyframes sing {
+  0% { color: rgba(255, 236, 244, 0.3); text-shadow: none; }
+  45% { color: #fff; text-shadow: 0 0 0.45em rgba(255, 116, 180, 0.95), 0 0 0.08em #fff; }
+  100% { color: #fff; text-shadow: 0 0 0.32em rgba(255, 116, 180, 0.55), 0 0 0.06em rgba(255, 255, 255, 0.5); }
+}
+
+.sung, .lede, .get { max-width: 40rem; }
+.lede { margin: 0 0 2.25rem; max-width: 31rem; font-size: 1.25rem; line-height: 1.6; color: rgba(255, 238, 245, 0.86); }
+
+.get { display: grid; justify-items: start; gap: 0.75rem; }
+/* A dragon may fly behind the words: a soft dark halo keeps them readable. */
+.hero .lede, .hero .fine { text-shadow: 0 0 14px rgba(34, 3, 15, 0.95), 0 1px 3px rgba(34, 3, 15, 0.9); }
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.95rem 1.7rem 0.95rem 1.45rem;
+  border-radius: 999px;
+  background: var(--rose);
+  color: #2a0313;
+  font-size: 1.2rem;
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25) inset, 0 0 34px rgba(255, 116, 180, 0.45);
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.download:hover { color: #2a0313; background: #ff8cc2; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35) inset, 0 0 48px rgba(255, 116, 180, 0.7); }
+.download:active { background: #f565a8; }
+.fine { margin: 0; max-width: 30rem; font-size: 0.95rem; line-height: 1.5; color: var(--muted); }
+
+.motion {
+  position: absolute;
+  right: var(--edge);
+  bottom: 1.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(34, 3, 15, 0.45);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.motion:hover { color: #fff; border-color: rgba(255, 190, 220, 0.3); }
+
+/* Features: words beside a real picture, alternating sides. */
+
+main { padding: 2rem var(--gutter) 0; }
+section { max-width: 72rem; margin: 0 auto; }
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5rem);
+  padding: clamp(3rem, 8vw, 6.5rem) 0;
+}
+.feature.flip .feature-text { order: 2; }
+.feature-text { max-width: 32rem; }
+h2 {
+  margin: 0 0 1.25rem;
+  font-weight: 600;
+  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  line-height: 1.12;
+  letter-spacing: -0.005em;
+}
+.feature-text p { margin: 0 0 1.1rem; color: var(--muted); }
+figure { margin: 0; }
+figure img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 0 70px -24px rgba(255, 116, 180, 0.35);
+}
+figcaption { margin-top: 0.8rem; font-size: 0.95rem; font-style: italic; color: var(--muted); }
+
+.more { padding: clamp(3rem, 7vw, 5.5rem) 0; border-top: 1px solid var(--line); }
+.more dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 2rem 3rem;
+  margin: 2rem 0 0;
+}
+.more dt { font-size: 1.2rem; font-weight: 600; margin-bottom: 0.35rem; }
+.more dd { margin: 0; color: var(--muted); }
+
+/* Install: a real sequence, so numbered, each number lit like Vesper's waiting dots. */
+
+.install { padding: clamp(3rem, 7vw, 5.5rem) 0; border-top: 1px solid var(--line); }
+.install ol { list-style: none; counter-reset: step; margin: 2rem 0 2.5rem; padding: 0; max-width: 44rem; display: grid; gap: 1.5rem; }
+.install li { counter-increment: step; display: grid; grid-template-columns: 2.5rem 1fr; gap: 1rem; align-items: start; }
+.install li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -0.1rem;
+  border-radius: 50%;
+  background: rgba(255, 116, 180, 0.16);
+  color: #fff;
+  font-weight: 600;
+  font-size: 1.05rem;
+  box-shadow: 0 0 18px rgba(255, 116, 180, 0.45);
+}
+.install li span { color: var(--muted); }
+
+.questions { padding: clamp(3rem, 7vw, 5.5rem) 0; border-top: 1px solid var(--line); max-width: 52rem; margin-left: max(0px, calc((100% - 72rem) / 2)); }
+details { border-bottom: 1px solid var(--line); }
+summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 0;
+  font-size: 1.2rem;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; color: var(--rose); font-size: 1.4rem; line-height: 1; transition: transform 0.2s ease; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { margin: 0 0 1.25rem; max-width: 42rem; color: var(--muted); }
+
+.foot { padding: 3rem var(--edge) 3.5rem; border-top: 1px solid var(--line); margin-top: 2rem; }
+.foot p { max-width: 46rem; margin: 0 0 0.6rem; font-size: 0.95rem; color: var(--muted); }
+
+/* Phones and narrow windows: the flower above, the words below. */
+
+@media (max-width: 760px) {
+  .hero { --film: clamp(22rem, 62svh, 40rem); min-height: 0; grid-template-rows: auto auto; }
+  .hero-video { position: relative; inset: auto; grid-row: 1; height: var(--film); object-position: 76% 45%; }
+  .hero-shade {
+    bottom: auto;
+    height: var(--film);
+    background: linear-gradient(180deg, rgba(34, 3, 15, 0.55) 0%, rgba(34, 3, 15, 0) 20%, rgba(34, 3, 15, 0) 62%, var(--night) 100%);
+  }
+  .nav { position: absolute; top: 0; left: 0; right: 0; }
+  .nav ul li:not(:last-child) { display: none; }
+  .hero-text { grid-row: 2; margin-top: -3rem; padding-top: 0; padding-bottom: 3rem; }
+  .motion { top: calc(var(--film) - 5.5rem); bottom: auto; }
+  .feature, .feature.flip { grid-template-columns: 1fr; }
+  .feature.flip .feature-text { order: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sung.singing .letter { animation: none; color: #fff; }
+  .download, summary::after { transition: none; }
+}
