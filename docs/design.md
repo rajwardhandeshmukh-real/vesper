@@ -1,0 +1,209 @@
+# Vesper — design
+
+## What and why
+A personal Mac app that follows whatever Apple Music is playing and turns it into a living picture:
+synced lyrics beside a 3D flower grown from the song's title, circled by three green dragons, pulsing on
+the beat, over a moving gradient made from the album cover. A matching screen saver shows the same scene
+when chosen in System Settings.
+
+## Goals
+- No Apple developer account, MusicKit token or Xcode. Reads the local Music app.
+- New song → new flower, always the same flower for the same title.
+- Everything 3D is built in code (no models or image files).
+- The flower never jumps on the beat: it glows with it and spins slowly; its petals fall through the song.
+- Lyrics: elegant serif, slight matte grain, stretched 10% taller, each letter glowing as it is sung.
+- Background: slow moving mesh gradient from the album art's dominant colours.
+- A screen saver version (optional; the user's own Apple screen saver stays selected).
+- While a song plays and Vesper is on screen, the Mac does not sleep or lock itself.
+
+## Non-goals / anti-goals
+- Not a music player: the controls only drive Music.app (play/pause, skip, shuffle, repeat).
+- No piracy. Nothing listens to the Mac's sound; the only audio fetched is Apple's own public
+  30-second preview clip, measured for its tempo and deleted at once.
+- Fails if it stutters or looks cheap: aim for 60 fps and soft lighting.
+
+## Constraints
+- macOS 26, Apple Silicon, Swift 6.3 command-line tools only (no Xcode).
+- macOS gives third-party apps no way to draw on the real lock screen. A lock-screen mode (starting
+  Vesper's screen saver over the locked Mac) was built, tested and then removed at the user's request
+  (2026-12-22) in favour of simply not letting the Mac lock while a song plays.
+- Music.app does not expose lyrics of streamed songs to other apps → LRCLIB (free public API; song title
+  and artist are sent to lrclib.net).
+- No permission beyond Automation for Music: the beat is worked out, not heard (see Beat). The song
+  title and artist go to lrclib.net (lyrics) and itunes.apple.com (artwork and the preview clip).
+
+## Approaches considered
+1. **Native Swift + SceneKit + SwiftUI (picked).** Small, fast, real 3D with lighting; ScreenSaver.framework
+   can reuse the same SceneKit code. Built with `swiftc`, packaged by a script.
+2. Web (Three.js in a WebView). Easy shaders, but heavier and awkward inside a screen saver.
+3. Raw Metal. Most control, far more code for the same picture.
+
+## How it works (current, Vesper)
+- **Music bridge:** AppleScript (`NSAppleScript`) polled twice a second plus Music's
+  `com.apple.Music.playerInfo` notification → title, artist, album, duration, position, artwork.
+  All AppleScript runs on its own background queue; artwork is decoded, downsized and turned into
+  colours on another, so the animation never waits for Music.
+- **Lyrics:** looked up the moment the song changes (before the artwork), from LRCLIB `/api/get` and
+  `/api/search` together. The exact match is shown as soon as it arrives; once every upload is in,
+  LyricPick takes the timing most distinct uploads agree on (at least 70% of shared lines within 0.5 s;
+  copies count once), breaking ties by the more complete side, then the most complete upload, then one
+  with real word timing. Uploads for another length of recording, or with junk timing (lines all at
+  0:00 or crammed together), are never used. (Runaway's exact match ran 3 s late and lacked its opening;
+  two independent uploads agreed to 0.2 s.) Preferred format: the `lyricsfile` field with word-level
+  timing (syllable pieces joined back into words); then synced `.lrc` lines, word times estimated from
+  each line's length and pace; then plain lyrics spread over the song; then Music's own lyrics.
+  Instrumental and karaoke versions get none. Lyrics arrive about a second after the song starts.
+- **Lyrics view:** one line at a time, never a scrolling list. Each line slides up into place just before it
+  is sung, and once it has been said it fades and drifts away while the next one slides in. Letters start
+  dim and light up with a soft rose glow as they are sung: a slow, held word lights letter by letter across
+  the time the singer holds it; a quick word lights all at once. The glow fades just after the word ends.
+  All of this is computed from the song position every frame (a custom text renderer), not SwiftUI
+  animations. Font: New York (the system serif), slightly stretched vertically, matte grain fill.
+- **Colours:** artwork downsampled to 48², k-means started from colours far apart (so a small vivid
+  accent, like the red tape on Yeezus, keeps its own colour), specks under 1.5% dropped → up to 5
+  colours; fallback colours hashed from the album name.
+  Backdrop: a vivid, moving gradient between the cover's two most dominant colours, drawn by a shader
+  behind the 3D scene. The first is the cover's main colour; the second is the next one that clearly
+  differs from it, and on a black, white or grey cover that is its strongest real colour if it has one
+  (Yeezus: grey into the red of the tape). Colours keep their hue but are made rich (pastels turn deep
+  and saturated), while staying darker than the glowing words; greys stay quiet. The two colours swirl
+  round each other like slow smoke and flow faster on every beat; the light pooled behind the flower
+  swells on the beat; the first beat of each bar sends a soft ripple out from the flower; a big moment
+  sends a bigger one. The swirl is tied to the way the camera faces (riding a dragon, the colours sweep
+  round you like a sky), the edges fall away, and a fine one-step grain keeps it from banding.
+- **Flower from the title:** nine species (rose, peony, lotus, dahlia, ranunculus, anemone, lily,
+  camellia, cosmos), picked from the title's hash; two songs in a row never get the same species. Each
+  petal is a parametric surface (outline, cup, curl, ruffle, wrap) placed by golden-angle spiral or by
+  rings. The surface is covered in rows of the title's words that follow the petal's outline. Only the
+  letters exist: no tiles, cards or panels behind them, so everything between and inside the letters is
+  empty and the words float in the scene. Words glow (soft halo + camera bloom), some burn white, rims
+  are brighter. Closed shapes (stem, dragon bodies, skulls) draw only their outside, so letters on the
+  far side never show through backwards.
+- **Petals over the song:** the petals leave one at a time, evenly through the song (from a little after
+  it starts), timed from Music's position and the song's length, so the last one has fallen and faded
+  just as the song ends. Each drifts down at the pace that carries it from the bloom to below the flower
+  in one fall (about 10 s), fluttering and turning, and fades out smoothly as it sinks past the bottom
+  of the flower; nothing vanishes while still visible. Seeking back (or the song starting again) grows a
+  fresh set; a new song brings a new flower. Petals passing close to the camera fade so they never fill
+  the view.
+- **Beat, without listening:** no audio capture and no permission. The tempo is measured from Apple's
+  public 30-second preview of the song (found through the iTunes Search API by title, artist and length;
+  spectral-flux onsets, autocorrelation with a preference for usual tempos, then a fine fold over the
+  clip; folded into 70–160 BPM and snapped to the half-BPM grid music is usually made on). The beat
+  grid is then lined up with the song through its synced lyrics: line starts and real word timings
+  (held notes count most) give the phase, followed through the song window by window so it never
+  drifts; lines start on the first beat of a bar, which sets the accents. Choruses (lines that come
+  round again) coming in, and the singing returning after a long break, are the big moments; with no
+  lyrics they fall every sixteen bars. No clip → the file's own BPM tag, or a tempo from word timings,
+  or an even 100 BPM, played more softly. The scene plays these beats against the song's clock, which
+  eases onto Music's position each poll, firing each 40 ms early so the glow peaks on the beat; a seek
+  or pause never causes a burst of beats. How sure it is (how tightly line starts, then words, sit on
+  the beats) sets how sharply the glow rises. The screen saver
+  gets the same beats through the song file. A note of what was found goes to `rhythm.txt`.
+- **Fire:** only as the song ends: 6.5 s before the end each dragon breathes fire in turn, then all three
+  together (not when you skip into the last seconds). ⌘E previews it without using up the real ending.
+  The next song never inherits the fire, and each breath is cleared away once its last flame has died
+  (3.2 s). The fire comes from nodes the scene owns that follow each mouth, never from a dragon's own
+  node: dragons are replaced on every new song, and flames left on a freed node crashed SceneKit
+  (fixed 2026-12-22). The flower itself never jumps to
+  the beat; it only turns slowly on its Y axis, the opposite way round to the dragons.
+- **Dragons:** three green wyrms written in the same floating glowing words (no wings: the user found
+  them goofy). The head has a squared skull, heavy angry brow ridges over narrow burning slit-pupil eyes,
+  flaring cheekbones with a frill of spikes, smouldering nostrils, long swept-back gnarled horns, curved
+  ivory fangs (long canines) and a mouth that glows like embers inside; the jaw is always slightly open
+  in a snarl. A mane of quills runs down the neck and a row of raked spikes along the spine. The body is
+  dark along the back, emerald on the sides, with banded gold belly plates. Heavy fore and hind legs end
+  in hooked ivory talons; the tail ends in a barbed blade. They spiral round the whole flower, rising past
+  the bloom and falling past the leaves. The orbit radius at each height comes from measuring the flower
+  itself, so no part of a dragon passes through any flower (a test checks this for several species).
+  Motion is smooth by construction: that orbit radius is widened then blurred (never below what the
+  flower needs) and read as a smooth curve, so turns are gentle arcs; on a drop the dragons' speed and
+  reach swell and settle on a spring instead of jumping; the body's ripple advances frame by frame; the
+  lunges towards the flower ease in and out over 1.5 s. A test flies them through beats and drops and
+  checks there are no jerks or snaps.
+- **Beat glow:** everything glows a little more than before (camera bloom 1.3, swelling to 2.2 on the
+  beat). On every beat the flower's words and the dragons' scales brighten and lift towards white, the
+  dragons' eyes and nostrils flare and the camera's bloom swells; on the first beat of each bar a band
+  of light also sweeps up the flower and dragons in 0.75 s. Bar downbeats hit hardest, choruses harder.
+  A big moment does all of it harder and makes the dragons surge.
+- **Zoom:** pinch or the mouse wheel zooms in at the pointer (down to about an eighth of the normal
+  distance); drag or two-finger scroll moves around while zoomed; double-click (or a two-finger
+  double-tap, or ⌘0) glides back. Zooming in on a dragon keeps it in view as it flies. Only the 3D scene
+  moves: the lyrics, logo and song badge stay where they are and let the mouse through.
+- **Playback controls:** always on screen at the top centre, and in the bottom right corner while riding
+  a dragon (the title has the top then). Shuffle, back, play/pause, forward, repeat: slender rounded
+  glyphs drawn in code, no box (only a soft shadow so they read on any background); the play button is
+  ringed by the song's progress; lit toggles take the album's liveliest colour with a small dot. They
+  drive Music through AppleScript (`playpause`, `back track`, `next track`, `shuffle enabled`,
+  `song repeat`). Also in the Playback menu: Space, ⌘→, ⌘←. The screen saver has no controls.
+- **Full screen:** Vesper's own, not macOS's (which leaves a black band beside the camera housing on
+  Macs with a notch). The green button, ⌃⌘F, Fn-F and View ▸ Enter Full Screen all make the window
+  cover the whole display edge to edge, with square corners: the song's moving gradient fills the
+  strip beside the notch too, so it changes with every song. The logo, title, lyrics and buttons move
+  down below the housing. The menu bar and Dock hide, and slide in when the pointer goes to them. After
+  5 s with the pointer still, the pointer and the menu bar hide until it moves. Esc (with nothing
+  zoomed or ridden) or ⌃⌘F leaves. The app is built on AppKit with its own window for this; SwiftUI
+  draws everything inside it.
+- **Click a dragon:** you become it. The camera swoops to it and the dragon fades away (its fire still
+  streams out ahead of you at the song's end), and from there the view stays locked on the bloom, centred,
+  as you circle it, rising and falling with the dragon. The camera rides on a spring and zooms so the
+  bloom keeps the same size; if the dragon is too close to fit the whole bloom, the view pulls back
+  along its bearing instead. While riding, the song title and artist sit at the top centre, the side
+  lyrics and badge hide, and the lyrics are written round the flower on an oval that hugs the bloom's
+  real outline (measured every frame): short lines arch over the top, long ones carry on round the
+  bottom, reading left to right; lines slide in round the oval from the left and leave to the right,
+  and each letter lights up as it is sung exactly as in the normal view. Double-click, Esc, ⌘0 or
+  zooming out climbs back out. ⌘R rides the next dragon.
+- **Stem:** a gently S-curved, tapering stem with a swelling under the bloom, leaves on short stalks in a
+  spiral; roses get compound three-leaflet leaves, and roses and camellias get hooked thorns.
+- **Launch:** the app opens on a splash: the note-bloom mark and VESPER ("A FLOWER FOR EVERY SONG") in
+  the middle of a pane of frosted, fluted glass tinted by soft drifting pools of the album's colours.
+  After 2.6 s the glass melts away (fades, blurs and swells slightly over 1.3 s) while the scene holds
+  its first flower back until then (`BloomScene.holdIntro` / `beginIntro`; a newer build waiting to go
+  in keeps the dragons of the one it replaces). Then the first flower assembles from glowing title
+  letters that rise from the bottom of the screen and land on it, the flower appearing from the stem
+  upward as they arrive, and the three dragons fly in from random screen edges and corners and fall
+  into orbit. The splash is the only place the name and logo appear in the app.
+- **Now playing:** top left, the album cover at 112 pt (rounded, with a glow in the album's accent
+  colour), the title in a 32 pt serif italic (up to two lines) and the artist in spaced small caps.
+  The text stops short of the playback controls. With nothing playing: "Play a song in Music to begin".
+- **Interludes:** while nobody sings (an intro, a break of 5 s or more, the outro, or a song with no
+  lyrics found), three dots stand in the lyrics' place, in the lyrics' own look: matte paper, dim like
+  a letter not yet sung. They light one after another, slowly, across the whole quiet, with the same
+  rose glow as a sung letter, so the third is fully lit just before the first line slides in. While
+  dim they breathe; once lit they swell a little on the beat; they leave the way a sung line does,
+  rising as they fade. With no words to come (the outro, or a song with no words) they stay dim
+  until the song ends. (The user disliked
+  the earlier small blossom, 2026-12-22.) Everything follows the song's position, so seeking and
+  pausing just work. Lines of only symbols ("♪") count as quiet. Not shown while riding a dragon.
+- **Smoothness:** the scene is advanced on SceneKit's render thread at the display's rate (60 Hz on the
+  built-in MacBook Air screen, so 60 fps is the ceiling there; a 120 Hz screen gets 120). Each frame's
+  update takes under 1 ms. The motion is stepped by a smoothed frame clock rather than the raw gaps
+  between callbacks, so timing wobble never shows as judder. New flowers are built on a background
+  queue and swapped in. Fading anything (petals, the old flower, the ridden dragon) goes through a
+  `fade` value in the glow shaders, since node opacity has no effect on them.
+- **Name and logo:** Vesper (an evening song), picked by the user over Coda, Nocturne and Refrain. The
+  mark is a "note bloom": an eighth note whose head has opened into a rose seen from above (scalloped
+  petals and a swirl at the heart), whose stem is the flower's stem and whose flag is a leaf with a
+  midrib and veins, all drawn in rows of small glowing tiles like the app's flowers. Wordmark: VESPER in
+  a light, widely spaced serif, white warming to blush. Shown only on the launch splash. The app icon is the same mark on a night-coloured tile, drawn by the app's own
+  code. The bundle id stays `app.inkbloom` (and the state folder stays `Inkbloom`) so the Music
+  permission already granted keeps working.
+- **Staying awake:** while a song plays and Vesper's window is on screen (not minimised, hidden or
+  covered), the app holds a PreventUserIdleDisplaySleep assertion ("Vesper is playing a song"), so the
+  display neither sleeps nor starts the screen saver, and the Mac never locks itself mid-song. Pausing
+  or covering Vesper releases it, and so does Music not answering (a question to it unanswered for
+  5 s, three errors in a row, or no permission). Locking by hand and closing the lid still work as
+  usual (KeepAwake.swift).
+- **Screen saver:** optional; choose Vesper in System Settings ▸ Screen Saver (or through System
+  Events: `set current screen saver to screen saver "Vesper"`; the old `defaults … moduleDict` is
+  ignored since macOS 14). The saver trusts the app's live state for 20 s. Since macOS 14 the host process
+  (legacyScreenSaver) keeps a screen saver drawing after it ends and makes a new one each time, so on
+  `com.apple.screensaver.willstop` Vesper's saver takes its scene out of the window at once and, when
+  it is the real screen saver (not the Settings preview), ends the host 3 s later; macOS starts it
+  afresh next time. The host's sandbox may read the whole disk, so it reads the app's state folder.
+  `Vesper.saver` with the same scene, reading the state the app writes to
+  `~/Library/Application Support/Inkbloom`. If the app isn't running, it shows the last song's flower.
+
+## Left to the builder
+Exact sizes, lighting, animation curves, layout proportions, file names.

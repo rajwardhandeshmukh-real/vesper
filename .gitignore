@@ -1,0 +1,15 @@
+# Build output (rebuild with Bloom/build.sh)
+Bloom/build/
+.build/
+Bloom/.build/
+*.app/
+*.saver/
+
+# Large or personal media
+*.mp4
+*.mov
+
+.DS_Store
+
+# Old stills from earlier builds (current screenshots are in docs/screenshots)
+/Vesper *.jpg

@@ -1,0 +1,381 @@
+import AppKit
+import SceneKit
+import Metal
+import SwiftUI
+import QuartzCore
+import BloomCore
+
+// Renders the flower + dragons to PNG frames with a made-up beat, for previewing without Music.
+// Usage: BloomPreview <outDir> [seconds-per-song]
+let args = CommandLine.arguments
+
+// Icon mode: BloomPreview --icon out.png  → the 1024² app icon: the note-bloom mark on a night tile.
+if args.count > 2, args[1] == "--icon" {
+    let png: Data = MainActor.assumeIsolated {
+        let tile = RoundedRectangle(cornerRadius: 186, style: .continuous)
+        let view = ZStack {
+            tile.fill(RadialGradient(colors: [Color(red: 0.2, green: 0.05, blue: 0.15), Color(red: 0.035, green: 0.012, blue: 0.045)],
+                                     center: UnitPoint(x: 0.4, y: 0.66), startRadius: 10, endRadius: 640))
+                .frame(width: 824, height: 824)
+                .shadow(color: .black.opacity(0.5), radius: 14, y: 10)
+            LogoMark().frame(width: 660, height: 660).offset(x: -6, y: 4)
+            tile.strokeBorder(Color(red: 1, green: 0.7, blue: 0.86).opacity(0.22), lineWidth: 3)
+                .frame(width: 824, height: 824)
+        }
+        .frame(width: 1024, height: 1024)
+        let r = ImageRenderer(content: view)
+        r.scale = 1
+        return NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!
+    }
+    try! png.write(to: URL(fileURLWithPath: args[2]))
+    exit(0)
+}
+// Live check: BloomPreview --fireswap seconds → a small on-screen view (as in the app) that keeps
+// changing songs just after the ending fire, swapping the dragons at a different moment each time.
+final class LiveTicker: NSObject, SCNSceneRendererDelegate {
+    let scene: BloomScene
+    var last: TimeInterval = 0
+    init(scene: BloomScene) { self.scene = scene }
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        let dt = last == 0 ? 1.0 / 60 : time - last
+        last = time
+        scene.tick(dt: Float(dt))
+    }
+}
+// Still of the ending fire: BloomPreview --fire out.png
+if args.count > 2, args[1] == "--fire" {
+    let b = BloomScene()
+    b.playsIntro = false
+    b.show(genome: FlowerGenome.from(title: "Pink And White"), palette: Palette.fallback(seed: 2))
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    r.isPlaying = true
+    let ticker = LiveTicker(scene: b)
+    r.delegate = ticker
+    var t = 0.0, shot: NSImage?
+    for f in 0..<Int(5.4 * 60) {
+        if f == 60 { b.playFinale() }
+        t += 1 / 60
+        let size = f == Int(5.4 * 60) - 1 ? CGSize(width: 1600, height: 1000) : CGSize(width: 160, height: 100)
+        shot = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
+    }
+    if let tiff = shot?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+       let png = rep.representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: args[2]))
+    }
+    exit(0)
+}
+
+if args.count > 2, args[1] == "--fireswap" {
+    let total = Double(args[2]) ?? 120
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let b = BloomScene()
+    b.playsIntro = false
+    let v = SCNView(frame: NSRect(x: 0, y: 0, width: 320, height: 200), options: nil)
+    v.scene = b.scene
+    v.pointOfView = b.cameraNode
+    v.antialiasingMode = .multisampling4X
+    v.preferredFramesPerSecond = 120
+    v.rendersContinuously = true
+    v.isPlaying = true
+    let ticker = LiveTicker(scene: b)
+    v.delegate = ticker
+    let w = NSWindow(contentRect: NSRect(x: 20, y: 20, width: 320, height: 200), styleMask: [.titled],
+                     backing: .buffered, defer: false)
+    w.title = "Vesper fire check"
+    w.contentView = v
+    w.orderFrontRegardless()
+    var cycle = 0
+    func next() {
+        cycle += 1
+        b.show(genome: FlowerGenome.from(title: "Song number \(cycle)"), palette: Palette.fallback(seed: UInt64(cycle)))
+        let swapAfter = 3.4 + 0.4 * Double((cycle - 1) % 15)
+        print("cycle \(cycle): fire, then a new song \(swapAfter) s later"); fflush(stdout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            b.playFinale()
+            DispatchQueue.main.asyncAfter(deadline: .now() + swapAfter) { next() }
+        }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { next() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + total) { print("survived \(cycle) cycles"); exit(0) }
+    app.run()
+}
+
+// Interface: BloomPreview --ui outDir → the start screen, the playing view and the dragon's view,
+// with the logo, the playback controls and the title drawn over real frames.
+if args.count > 2, args[1] == "--ui" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let size = CGSize(width: 1400, height: 860)
+    let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C), RGB(hex: 0x1A0A2E)]
+    let b = BloomScene()
+    b.playsIntro = false
+    b.show(genome: FlowerGenome.from(title: "Die For You"), palette: pal)
+    b.setRhythm(.steady(bpm: 120, duration: 200))
+    b.setSongClock(position: 30, playing: true, duration: 200)
+    for _ in 0..<420 { b.tick(dt: 1 / 60) }
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    let normal = r.snapshot(atTime: 7, with: size, antialiasingMode: .multisampling4X)
+    b.ride(dragon: 0)
+    for _ in 0..<240 { b.tick(dt: 1 / 60) }
+    let riding = r.snapshot(atTime: 11, with: size, antialiasingMode: .multisampling4X)
+    MainActor.assumeIsolated {
+        let model = NowPlayingModel()
+        model.onCommand = { _ in }
+        model.setSong(id: "x", title: "Die For You", artist: "Sample Artist", album: "", palette: pal, duration: 200)
+        model.setLyrics(LRC.parse("""
+        [00:14.00]I keep the evening in my pocket
+        [00:18.00]Green light falling on the floor
+        [00:46.00]Hold the note until the morning
+        """), synced: true)
+        model.shuffle = true
+        // A stand-in album cover from the palette.
+        model.artwork = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { r in
+            NSGradient(colors: pal.map { NSColor(red: CGFloat($0.r), green: CGFloat($0.g), blue: CGFloat($0.b), alpha: 1) })!
+                .draw(in: r, angle: -55)
+            return true
+        }
+        @MainActor func save(_ v: some View, _ name: String) {
+            let ir = ImageRenderer(content: v.frame(width: size.width, height: size.height))
+            ir.scale = 1
+            try! NSBitmapImageRep(cgImage: ir.cgImage!).representation(using: .png, properties: [:])!
+                .write(to: dir.appendingPathComponent(name))
+        }
+        save(SplashView(palette: pal, scale: 1, shown: true), "ui_splash.png")
+        @MainActor func playing(at t: Double) -> some View {
+            model.setPosition(t, playing: true)
+            return ZStack(alignment: .topLeading) {
+                Image(nsImage: normal).resizable()
+                LyricsView(model: model, scale: 1)
+                    .frame(width: size.width * 0.4, height: size.height * 0.56, alignment: .leading)
+                    .padding(.leading, 70)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .padding(.top, 60)
+                NowPlayingBadge(model: model, scale: 1, maxText: size.width / 2 - 200 - 202)
+                    .padding(.top, 34).padding(.leading, 70)
+                TransportBar(model: model, scale: 1).padding(.top, 28).frame(maxWidth: .infinity, alignment: .top)
+            }
+        }
+        save(playing(at: 19.2), "ui_playing.png")
+        save(playing(at: 2.2), "ui_intro_dots.png")
+        save(playing(at: 33), "ui_break_dots.png")
+        save(playing(at: 43.8), "ui_break_dots_late.png")
+        save(ZStack(alignment: .topLeading) {
+            Image(nsImage: riding).resizable()
+            VStack(spacing: 6) {
+                Text("Die For You").font(.system(size: 30, weight: .regular, design: .serif).italic()).foregroundStyle(.white)
+                Text("SAMPLE ARTIST").font(.system(size: 10.5, weight: .semibold, design: .serif)).tracking(2.6)
+                    .foregroundStyle(Color(red: 1, green: 0.74, blue: 0.87).opacity(0.7))
+            }
+            .padding(.top, 30).frame(maxWidth: .infinity, alignment: .top)
+            TransportBar(model: model, scale: 0.92).padding(.trailing, 34).padding(.bottom, 30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        }, "ui_riding.png")
+        save(ZStack {
+            Color(red: 0.03, green: 0.01, blue: 0.04)
+            LogoMark().frame(width: 700, height: 700)
+        }, "ui_logo.png")
+    }
+    exit(0)
+}
+// Dragon close-ups: BloomPreview --dragon outDir [title] → the first dragon from several angles.
+if args.count > 2, args[1] == "--dragon" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let b = BloomScene()
+    b.playsIntro = false
+    b.focus = SIMD3(0, 0.3, 0)
+    b.show(genome: FlowerGenome.from(title: args.count > 3 ? args[3] : "Die For You"), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+    let freeze = ProcessInfo.processInfo.environment["DRAGON_T"].flatMap(Double.init) ?? 6
+    for _ in 0..<Int(60 * freeze) { b.tick(dt: 1 / 60) }
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    let d = b.dragons[0]
+    let h = d.headWorld, f = d.headForward
+    let side = simd_normalize(simd_cross(f, SIMD3(0, 1, 0)))
+    let mid = d.bodyWorld(14)
+    // (camera position, look at, field of view)
+    let shots: [(SIMD3<Float>, SIMD3<Float>, CGFloat)] = [
+        (h + side * 0.9 + SIMD3(0, 0.12, 0) + f * 0.1, h, 30),                    // head, side
+        (h + f * 0.85 + side * 0.45 + SIMD3(0, 0.25, 0), h, 32),                  // head, 3/4 front
+        (h + SIMD3(0, 0.9, 0) - f * 0.2 + side * 0.2, h, 32),                      // head, from above
+        (mid + side * 2.4 + SIMD3(0, 0.6, 0), mid, 40),                            // whole front half
+    ]
+    for (i, s) in shots.enumerated() {
+        b.cameraNode.simdPosition = s.0
+        b.cameraNode.simdLook(at: s.1)
+        b.cameraNode.camera?.fieldOfView = s.2
+        let img = r.snapshot(atTime: freeze, with: CGSize(width: 960, height: 640), antialiasingMode: .multisampling4X)
+        let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
+        try! rep.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent(String(format: "d_%02d.png", i)))
+    }
+    exit(0)
+}
+// Timing: BloomPreview --bench → how long one frame's update takes (median, 95th percentile, worst).
+if args.count > 1, args[1] == "--bench" {
+    let b = BloomScene()
+    b.playsIntro = false
+    b.show(genome: FlowerGenome.from(title: "Die For You"), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+    for _ in 0..<200 { b.tick(dt: 1 / 60) }
+    var times: [Double] = []
+    for i in 0..<1200 {
+        if i % 30 == 0 { b.beat(strength: 0.8) }
+        if i % 400 == 0 { b.drop() }
+        let t0 = CACurrentMediaTime(); b.tick(dt: 1 / 60); times.append((CACurrentMediaTime() - t0) * 1000)
+    }
+    times.sort()
+    print(String(format: "tick ms: median %.2f  p95 %.2f  worst %.2f", times[600], times[1140], times.last!))
+    exit(0)
+}
+// Riding: BloomPreview --ride outDir [title] → what dragon 0 sees, from the swoop in onwards.
+if args.count > 2, args[1] == "--ride" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let title = args.count > 3 ? args[3] : "Die For You"
+    let b = BloomScene()
+    b.playsIntro = false
+    b.focus = SIMD3(0, 0.3, 0)
+    b.show(genome: FlowerGenome.from(title: title), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+    for _ in 0..<360 { b.tick(dt: 1 / 60) }
+    b.ride(dragon: 0)
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    // Made-up lines (word by word, evenly timed) to see the ring of lyrics.
+    let sample = ["Under the glass the night is burning slow",
+                  "Every word I never said is circling you",
+                  "Hold on",
+                  "Green fire on the wind and nowhere left to go but round and round the flower"]
+    var lines: [LyricLine] = []
+    for (i, text) in sample.enumerated() {
+        let start = 0.6 + Double(i) * 2.6
+        let words = text.split(separator: " ").map(String.init)
+        let step = 1.9 / Double(words.count)
+        lines.append(LyricLine(time: start, text: text, end: start + 2.1,
+                               words: words.enumerated().map { LyricWord(text: $1, time: start + Double($0) * step, end: start + Double($0 + 1) * step) }))
+    }
+    let size = CGSize(width: 1120, height: 700)
+    var shot = 0, t = 6.0
+    for f in 1...720 {                                   // 12 s; a beat every half second
+        if f % 30 == 0 { b.beat(strength: 0.8) }
+        b.tick(dt: 1 / 60); t += 1 / 60
+        if [24, 50, 80, 115, 200, 280, 390, 520, 600, 700].contains(f) {
+            let frameImg = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
+            let ride = b.rideFrame
+            let songT = Double(f) / 60 - 0.4
+            let png: Data = MainActor.assumeIsolated {
+                let view = ZStack(alignment: .top) {
+                    Image(nsImage: frameImg).resizable().frame(width: size.width, height: size.height)
+                    Canvas { g, sz in LyricRing.draw(&g, size: sz, lines: lines, time: songT, frame: ride, scale: 0.81) }
+                        .frame(width: size.width, height: size.height)
+                    VStack(spacing: 5) {
+                        Text(title).font(.system(size: 24, weight: .regular, design: .serif).italic()).foregroundStyle(.white.opacity(0.96))
+                        Text("SAMPLE ARTIST").font(.system(size: 8.5, weight: .semibold, design: .serif)).tracking(2.1).foregroundStyle(.pink.opacity(0.6))
+                    }
+                    .padding(.top, 24).opacity(Double(min(max((ride.amount - 0.5) / 0.5, 0), 1)))
+                }
+                .frame(width: size.width, height: size.height)
+                let ir = ImageRenderer(content: view)
+                ir.scale = 1
+                let cg = ir.cgImage!
+                return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])!
+            }
+            try! png.write(to: dir.appendingPathComponent(String(format: "r_%02d.png", shot)))
+            shot += 1
+        }
+    }
+    exit(0)
+}
+// Album colours: BloomPreview --art artwork.png out.png [title] → one frame with that cover's colours.
+if args.count > 3, args[1] == "--art" {
+    let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[2]) as CFURL, nil)!
+    let img = CGImageSourceCreateImageAtIndex(src, 0, nil)!
+    let pal = Palette.extract(from: img)
+    print(pal.map { String(format: "(%.2f %.2f %.2f)", $0.r, $0.g, $0.b) }.joined(separator: " "))
+    let b = BloomScene()
+    b.playsIntro = false
+    b.focus = SIMD3(0, 0.3, 0)
+    b.show(genome: FlowerGenome.from(title: args.count > 4 ? args[4] : "Bound 2"), palette: pal)
+    for _ in 0..<480 { b.tick(dt: 1 / 60) }
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    let shot = r.snapshot(atTime: 8, with: CGSize(width: 1120, height: 700), antialiasingMode: .multisampling4X)
+    try! NSBitmapImageRep(data: shot.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[3]))
+    exit(0)
+}
+// Stills mode: BloomPreview --stills outDir "Title A" "Title B" …  → one grown frame per title.
+if args.count > 3, args[1] == "--stills" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let palettes: [[UInt32]] = [[0xC2185B, 0xF8BBD0, 0x4A148C], [0xF4B942, 0xD9822B, 0x2E5266],
+                                [0x2B59C3, 0x9DB4C0, 0x7B2CBF], [0xE63946, 0xF1FAEE, 0x1D3557],
+                                [0x9B5DE5, 0xF15BB5, 0x00BBF9]]
+    for (i, title) in args[3...].enumerated() {
+        let b = BloomScene()
+        b.playsIntro = false
+        b.focus = SIMD3(0, 0.3, 0)
+        let g = FlowerGenome.from(title: title)
+        b.show(genome: g, palette: palettes[i % palettes.count].map { RGB(hex: $0) })
+        for _ in 0..<(60 * 7) { b.tick(dt: 1 / 60) }
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        r.scene = b.scene
+        r.pointOfView = b.cameraNode
+        let wide = ProcessInfo.processInfo.environment["STILL_W"].flatMap(Double.init) ?? 1280
+        let img = r.snapshot(atTime: 7, with: CGSize(width: wide, height: wide * 0.625), antialiasingMode: .multisampling4X)
+        let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
+        try! rep.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent(String(format: "s_%02d.png", i)))
+        print(i, title, g.kind.rawValue)
+    }
+    exit(0)
+}
+
+let out = URL(fileURLWithPath: args.count > 1 ? args[1] : "preview")
+let secs = args.count > 2 ? Double(args[2])! : 7
+try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+
+let songs: [(String, [UInt32])] = [
+    ("Blinding Lights", [0xC81D25, 0x1B1B3A, 0xF2A65A, 0x3A0CA3, 0x101010]),
+    ("Here Comes The Sun", [0xF4B942, 0x4A90A4, 0xE8D5A3, 0x2E5266, 0xD9822B]),
+    ("Ocean Eyes", [0x2B59C3, 0x9DB4C0, 0x253C78, 0xD3E5F0, 0x111D4A]),
+]
+
+let bloom = BloomScene()
+let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+renderer.scene = bloom.scene
+renderer.pointOfView = bloom.cameraNode
+let fps = 30.0
+let size = CGSize(width: 1280, height: 800)
+var frame = 0
+var t = 0.0
+let bpms: [Double] = [120, 104, 132]
+let songSecs: [Double] = [secs * 3, secs, secs]  // the first is long enough to watch every petal fall
+var lastKind: FlowerKind? = nil
+for (n, (title, hexes)) in songs.enumerated() {
+    let pal = hexes.map { RGB(hex: $0) }
+    let genome = FlowerGenome.from(title: title).avoiding(lastKind)   // as the app does: never the same kind twice in a row
+    lastKind = genome.kind
+    print(title, genome.kind.rawValue)
+    bloom.show(genome: genome, palette: pal)
+    // The beats come from the rhythm, played against the song's clock, as in the app.
+    var rhythm = Rhythm.steady(bpm: bpms[n], duration: songSecs[n], punch: 0.9)
+    rhythm.drops = [songSecs[n] * 0.4]
+    bloom.setRhythm(rhythm)
+    bloom.setSongClock(position: 0, playing: true, duration: songSecs[n])
+    let start = t
+    while t - start < songSecs[n] {
+        bloom.tick(dt: Float(1 / fps), level: 0.3)
+        let img = renderer.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
+        let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
+        try! rep.representation(using: .png, properties: [:])!
+            .write(to: out.appendingPathComponent(String(format: "f_%04d.png", frame)))
+        frame += 1
+        t += 1 / fps
+    }
+    print("rendered \(title)")
+}
