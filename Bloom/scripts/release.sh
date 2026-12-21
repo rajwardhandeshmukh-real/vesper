@@ -93,11 +93,14 @@ DMG="$DIST/Vesper-$VERSION.dmg"
 hdiutil create -quiet -volname "Vesper $VERSION" -srcfolder "$DMG_DIR" -fs HFS+ \
   -format UDZO -imagekey zlib-level=9 -ov "$DMG"
 hdiutil verify -quiet "$DMG"
+# The same disk image under a name that never changes, so .../releases/latest/download/Vesper.dmg
+# (the website's Download button) is always the newest version.
+cp "$DMG" "$DIST/Vesper.dmg"
 
 echo "› Making the zips…"
 ditto -c -k --keepParent "$APP" "$DIST/Vesper-$VERSION.zip"
 ditto -c -k --keepParent "$SAVER" "$DIST/Vesper-Screen-Saver-$VERSION.zip"
-FILES=("Vesper-$VERSION.dmg" "Vesper-$VERSION.zip" "Vesper-Screen-Saver-$VERSION.zip")
+FILES=("Vesper-$VERSION.dmg" "Vesper.dmg" "Vesper-$VERSION.zip" "Vesper-Screen-Saver-$VERSION.zip")
 (cd "$DIST" && shasum -a 256 "${FILES[@]}" > SHA256SUMS.txt)
 rm -rf "$STAGE"
 

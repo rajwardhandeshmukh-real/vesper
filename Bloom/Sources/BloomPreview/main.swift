@@ -309,6 +309,34 @@ if args.count > 3, args[1] == "--art" {
     try! NSBitmapImageRep(data: shot.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[3]))
     exit(0)
 }
+// Website loop: BloomPreview --loop outDir "Title" seconds width height → 30 fps frames of a grown
+// flower, framed as in the app (to the right), turning with the dragons circling and the glow keeping
+// a gentle beat. The song is made long, so no petal falls and no fire comes within the frames.
+if args.count > 6, args[1] == "--loop" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let secs = Double(args[4])!, size = CGSize(width: Double(args[5])!, height: Double(args[6])!)
+    let b = BloomScene()
+    b.playsIntro = false
+    b.show(genome: FlowerGenome.from(title: args[3]), palette: [0xC2185B, 0xF8BBD0, 0x4A148C].map { RGB(hex: $0) })
+    let length = 3600.0                      // the first petal would leave at 30 s
+    b.setRhythm(Rhythm.steady(bpm: 84, duration: length, punch: 0.6))
+    b.setSongClock(position: 0, playing: true, duration: length)
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    var t = 0.0
+    for _ in 0..<(60 * 8) { b.tick(dt: 1 / 60, level: 0.3); t += 1 / 60 }   // grown, dragons settled
+    for i in 0..<Int((secs * 30).rounded()) {
+        b.tick(dt: 1 / 30, level: 0.3)
+        t += 1 / 30
+        let img = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
+        try! NSBitmapImageRep(data: img.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+            .write(to: dir.appendingPathComponent(String(format: "f_%04d.png", i)))
+    }
+    print("rendered \(Int((secs * 30).rounded())) frames, ending \(String(format: "%.1f", t)) s into the song")
+    exit(0)
+}
 // Stills mode: BloomPreview --stills outDir "Title A" "Title B" …  → one grown frame per title.
 if args.count > 3, args[1] == "--stills" {
     let dir = URL(fileURLWithPath: args[2])

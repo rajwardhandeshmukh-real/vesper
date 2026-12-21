@@ -4,8 +4,8 @@
 and turns it into a living picture: a 3D flower grown from the song's title, circled by three green
 dragons, beside the lyrics lighting up as they are sung, over a moving gradient of the album's colours.
 
-**[⬇ Download Vesper for Mac](https://github.com/rajwardhandeshmukh-real/vesper/releases/latest)**
-(free, macOS 15 or later, Apple silicon or Intel)
+**[⬇ Download Vesper for Mac](https://github.com/rajwardhandeshmukh-real/vesper/releases/latest/download/Vesper.dmg)**
+(free, macOS 15 or later, Apple silicon or Intel) · [Website](https://rajwardhandeshmukh-real.github.io/vesper/)
 
 ![Vesper playing a song](docs/screenshots/playing.jpg)
 
@@ -31,7 +31,8 @@ dragons, beside the lyrics lighting up as they are sung, over a moving gradient 
 
 ## Install
 
-1. Download **Vesper-x.y.z.dmg** from the [latest release](https://github.com/rajwardhandeshmukh-real/vesper/releases/latest)
+1. Download **[Vesper.dmg](https://github.com/rajwardhandeshmukh-real/vesper/releases/latest/download/Vesper.dmg)**
+   (always the newest version; every release is on the [releases page](https://github.com/rajwardhandeshmukh-real/vesper/releases))
    and open it.
 2. Drag **Vesper** onto **Applications**.
 3. Open Vesper. The first time, macOS says it could not check Vesper for malware. That is because
@@ -102,6 +103,8 @@ compares every LRCLIB upload of a song and uses the timing the careful ones agre
 - `Bloom/Sources/BloomApp`: the app: following Music, fetching lyrics and artwork, the window
 - `Bloom/Sources/BloomSaver`: the optional screen saver
 - `Bloom/Sources/BloomPreview`: renders stills, video and checks (`--ui`, `--stills`, `--fire`, `--fireswap`)
+- `site`: the website; after committing a change to it, `Bloom/scripts/publish-site.sh` publishes it
+  to GitHub Pages (the `gh-pages` branch)
 - `docs/design.md`: the design and the decisions behind it
 
 ## License
