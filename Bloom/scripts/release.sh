@@ -35,6 +35,10 @@ if (( PUBLISH )); then              # check everything before spending minutes o
   command -v gh >/dev/null || { echo "✗ Install the GitHub CLI (gh) first"; exit 1; }
   gh auth status >/dev/null 2>&1 || { echo "✗ Sign in first: gh auth login"; exit 1; }
   [[ -z "$(git -C "$REPO" status --porcelain)" ]] || { echo "✗ Commit or stash your changes first"; exit 1; }
+  # git itself may sign in as another GitHub account saved on this Mac: use gh's account for pushes.
+  GIT_GH=(git -C "$REPO" -c credential.helper= -c 'credential.helper=!gh auth git-credential')
+  "${GIT_GH[@]}" fetch -q origin
+  [[ "$(git -C "$REPO" rev-list --count '@{u}..HEAD')" == 0 ]] || { echo "✗ Push your commits to GitHub first"; exit 1; }
   if git -C "$REPO" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
     echo "✗ $TAG already exists: raise the version in Resources/App-Info.plist and Saver-Info.plist"; exit 1
   fi
@@ -123,7 +127,7 @@ echo "✓ Built Vesper $VERSION in $DIST:"
 if (( PUBLISH )); then
   echo "› Publishing $TAG on GitHub…"
   git -C "$REPO" tag -a "$TAG" -m "Vesper $VERSION"
-  git -C "$REPO" push origin "$TAG"
+  "${GIT_GH[@]}" push origin "$TAG"
   ASSETS=()
   for f in "${FILES[@]}" SHA256SUMS.txt; do ASSETS+=("$DIST/$f"); done
   gh release create "$TAG" --verify-tag --title "Vesper $VERSION" --notes-file "$DIST/notes.md" "${ASSETS[@]}"
