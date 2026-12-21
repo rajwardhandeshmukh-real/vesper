@@ -15,12 +15,12 @@ TREE=$(git rev-parse "HEAD:site")
 PARENT=()
 if "${GIT_GH[@]}" ls-remote --exit-code origin refs/heads/gh-pages >/dev/null 2>&1; then
   "${GIT_GH[@]}" fetch -q origin gh-pages
-  if [[ "$(git rev-parse FETCH_HEAD^{tree})" == "$TREE" ]]; then
+  if [[ "$(git rev-parse "FETCH_HEAD^{tree}")" == "$TREE" ]]; then
     echo "✓ The website is already up to date"; exit 0
   fi
   PARENT=(-p FETCH_HEAD)
 fi
 COMMIT=$(git commit-tree "$TREE" "${PARENT[@]}" -m "Website from $(git rev-parse --short HEAD)")
-"${GIT_GH[@]}" push -q origin "$COMMIT:refs/heads/gh-pages"
+"${GIT_GH[@]}" push -q origin "${COMMIT}:refs/heads/gh-pages"
 echo "✓ Published the website from $(git rev-parse --short HEAD); live in a minute or two at"
 echo "  https://rajwardhandeshmukh-real.github.io/vesper/"
