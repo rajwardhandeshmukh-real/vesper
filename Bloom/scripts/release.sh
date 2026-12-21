@@ -101,8 +101,17 @@ FILES=("Vesper-$VERSION.dmg" "Vesper-$VERSION.zip" "Vesper-Screen-Saver-$VERSION
 (cd "$DIST" && shasum -a 256 "${FILES[@]}" > SHA256SUMS.txt)
 rm -rf "$STAGE"
 
-# The notes shown on the release page.
-cat > "$DIST/notes.md" <<EOF
+# The notes shown on the release page. GitHub shows every line break in them, so lines wrapped in
+# the source are joined back into their paragraph or list item (there are no code blocks to keep).
+unwrap() {
+  awk '
+    function flush() { if (buf != "") print buf; buf = "" }
+    /^[[:space:]]*$/ { flush(); print ""; next }
+    /^(- |\* |#|!|\||[0-9]+\. )/ { flush(); buf = $0; next }
+    { line = $0; sub(/^[[:space:]]+/, "", line); buf = (buf == "" ? line : buf " " line) }
+    END { flush() }'
+}
+unwrap > "$DIST/notes.md" <<EOF
 $NOTES
 
 ## Install
