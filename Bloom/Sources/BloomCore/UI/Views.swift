@@ -439,7 +439,7 @@ struct RideLyricsView: View {
         TimelineView(.animation) { ctx in
             let t = model.position(at: ctx.date.timeIntervalSince1970) + 0.04
             let frame = model.scene.rideFrame
-            let lines = model.lyrics
+            let lines = model.shownLyrics
             Canvas { g, size in
                 LyricRing.draw(&g, size: size, lines: lines, time: t, frame: frame, scale: scale)
             }
@@ -589,7 +589,7 @@ public struct LyricsView: View {
     public var body: some View {
         TimelineView(.animation) { ctx in
             let t = model.position(at: ctx.date.timeIntervalSince1970) + 0.04
-            let lines = model.lyrics
+            let lines = model.shownLyrics
             ZStack(alignment: .leading) {
                 // No one singing: three dots in the words' place, lighting up until they start.
                 if !model.lyricsLoading {
@@ -615,9 +615,30 @@ public struct LyricsView: View {
 /// When each line slides in and fades out. Everything is a function of the song position, so it is
 /// perfectly smooth and never depends on SwiftUI animation timing.
 enum LyricStage {
-    struct Stage { let index: Int; let enter: Double; let exit: Double }
-    static let lead = 0.42          // a line starts sliding in this long before it is sung
+    /// A line on show: how far in (`enter`, 0 … 1) and out (`exit`, 0 … 1 over `fade`), and the moments
+    /// it starts rising in and starts falling away.
+    struct Stage { let index: Int; let enter: Double; let exit: Double; let enterAt: Double; let exitAt: Double }
+    static let lead = 0.42          // a line starts rising in this long before it is sung
     static let fade = 0.5
+    /// How long one letter takes to fall away.
+    static let leave = 0.9
+
+    /// The letters of a line fall one after another, in the order they are sung, over this long.
+    static func leaveSpread(_ l: LyricLine) -> Double {
+        min(0.3, 0.012 * Double((l.words + l.backing).reduce(0) { $0 + $1.text.count }))
+    }
+
+    /// When line `j` starts to fall away: a little after it has been said, and in time for the next.
+    static func exitAt(_ lines: [LyricLine], _ j: Int) -> Double {
+        let l = lines[j]
+        let next = j + 1 < lines.count ? lines[j + 1].time : .infinity
+        return max(min(saidEnd(l) + 0.55, next - lead - 0.15), l.time + 0.3)
+    }
+
+    /// When the last letter of line `j` has fallen and faded.
+    static func gone(_ lines: [LyricLine], _ j: Int) -> Double {
+        exitAt(lines, j) + leaveSpread(lines[j]) + leave
+    }
 
     static func smooth(_ x: Double) -> Double { let c = min(max(x, 0), 1); return c * c * (3 - 2 * c) }
 
@@ -633,14 +654,17 @@ enum LyricStage {
     static func stages(at t: Double, in lines: [LyricLine]) -> [Stage] {
         guard let i = LRC.index(at: t + lead, in: lines) else { return [] }
         var out: [Stage] = []
-        for j in [i - 1, i] where j >= 0 {
+        // A line still falling away can be two lines back when lines are short.
+        for j in [i - 2, i - 1, i] where j >= 0 {
             let l = lines[j]
-            let next = j + 1 < lines.count ? lines[j + 1].time : .infinity
-            let enter = smooth((t - (l.time - lead)) / fade)
-            // Once it has been sung it fades away; at the latest when the next line comes in.
-            let exitAt = max(min(saidEnd(l) + 0.55, next - lead), l.time + 0.3)
+            let enterAt = l.time - lead
+            let enter = smooth((t - enterAt) / fade)
+            // Once it has been sung it falls away; at the latest as the next line comes in.
+            let exitAt = exitAt(lines, j)
             let exit = smooth((t - exitAt) / fade)
-            if enter > 0.001 && exit < 0.999 { out.append(Stage(index: j, enter: enter, exit: exit)) }
+            if enter > 0.001 && t < gone(lines, j) {
+                out.append(Stage(index: j, enter: enter, exit: exit, enterAt: enterAt, exitAt: exitAt))
+            }
         }
         return out
     }

@@ -9,7 +9,11 @@ public final class NowPlayingModel: ObservableObject {
     @Published public private(set) var artist = ""
     @Published public private(set) var album = ""
     @Published public private(set) var palette: [RGB] = Palette.fallback(seed: 42)
+    /// The lyrics as fetched and timed: what is saved, and what the beat is lined up from.
     @Published public private(set) var lyrics: [LyricLine] = []
+    /// The same lines ready to show: a second voice split out to sing under its line, words sized by
+    /// how loud they are sung (`Voices.prepare`).
+    @Published public private(set) var shownLyrics: [LyricLine] = []
     @Published public private(set) var synced = false
     @Published public private(set) var lyricsLoading = false
     @Published public private(set) var isPlaying = false
@@ -74,7 +78,7 @@ public final class NowPlayingModel: ObservableObject {
         withAnimation(.easeInOut(duration: 0.6)) {
             self.title = title; self.artist = artist; self.album = album
         }
-        lyrics = []; synced = false
+        lyrics = []; shownLyrics = []; synced = false
         self.palette = palette
         genome = FlowerGenome.from(title: title).avoiding(genome.kind)
         scene.showAsync(genome: genome, palette: palette, regrow: true)
@@ -88,7 +92,7 @@ public final class NowPlayingModel: ObservableObject {
     }
 
     public func setLyrics(_ lines: [LyricLine], synced: Bool) {
-        lyrics = LRC.timed(lines); self.synced = synced; lyricsLoading = false
+        lyrics = LRC.timed(lines); shownLyrics = Voices.prepare(lyrics); self.synced = synced; lyricsLoading = false
     }
 
     public func setLyricsLoading() { lyricsLoading = true }

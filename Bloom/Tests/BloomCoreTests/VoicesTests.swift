@@ -232,4 +232,40 @@ import Foundation
         let out = Voices.prepare(timed("[00:10.00]we walk along the shore (HEY)\n[00:14.00]and talk about the night"))
         #expect(out[0].backing[0].size >= 1.18)
     }
+
+    // MARK: When a line leaves
+
+    @Test func aLineStaysUpForItsSecondVoice() {
+        let lines = Voices.prepare(timed("[00:10.00]Light me up\n[00:12.00](light me up)\n[00:30.00]Later on"))
+        let said = LyricStage.saidEnd(lines[0])
+        #expect(said > 12)
+        #expect(LyricStage.stages(at: said + 0.5, in: lines).contains { $0.index == 0 })
+        let gone = LyricStage.exitAt(lines, 0) + LyricStage.leaveSpread(lines[0]) + LyricStage.leave
+        #expect(LyricStage.stages(at: gone - 0.05, in: lines).contains { $0.index == 0 })
+        #expect(!LyricStage.stages(at: gone + 0.05, in: lines).contains { $0.index == 0 })
+        #expect(gone < said + 2.5)
+    }
+
+    @Test func aLineFallingAwayIsKeptWhileTwoMoreComeIn() {
+        // Quick lines under a second apart: the first is still falling as the third rises in.
+        let lines = Voices.prepare(timed("[00:10.00]one two three four\n[00:10.80]five six\n[00:11.60]seven eight"))
+        let gone = LyricStage.exitAt(lines, 0) + LyricStage.leaveSpread(lines[0]) + LyricStage.leave
+        #expect(gone > lines[2].time - LyricStage.lead)
+        #expect(LyricStage.stages(at: gone - 0.02, in: lines).contains { $0.index == 0 })
+    }
+
+    @Test func dotsWaitForTheLettersToFall() throws {
+        let lines = Voices.prepare(timed("[00:10.00]Light me up\n[00:12.00](light me up)\n[00:30.00]Later on"))
+        let g = try #require(Interlude.gaps(in: lines, duration: 60).first { $0.end == 30 })
+        #expect(g.start >= LyricStage.exitAt(lines, 0) + LyricStage.leaveSpread(lines[0]) + LyricStage.leave - 1e-9)
+    }
+
+    @MainActor @Test func theModelShowsThePreparedLines() {
+        let m = NowPlayingModel()
+        let raw = LRC.parse("[00:10.00]Hold on to me (hold on)\n[00:14.00]Next line")
+        m.setLyrics(raw, synced: true)
+        #expect(m.lyrics == LRC.timed(raw))                 // as fetched: what is saved
+        #expect(m.shownLyrics == Voices.prepare(m.lyrics))
+        #expect(m.shownLyrics[0].backing.map(\.text) == ["hold", "on"])
+    }
 }

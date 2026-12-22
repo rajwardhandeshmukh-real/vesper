@@ -17,13 +17,8 @@ public enum Interlude {
     /// Lines with something to sing ("♪" and the like are not words).
     static func sung(_ l: LyricLine) -> Bool { l.text.contains { $0.isLetter || $0.isNumber } }
 
-    /// When a shown line has faded away completely (as the lyrics view shows it).
-    static func gone(_ lines: [LyricLine], _ j: Int) -> Double {
-        let l = lines[j]
-        let next = j + 1 < lines.count ? lines[j + 1].time : .infinity
-        let exitAt = max(min(LyricStage.saidEnd(l) + 0.55, next - LyricStage.lead), l.time + 0.3)
-        return exitAt + LyricStage.fade
-    }
+    /// When a shown line has gone completely: its last letter has fallen (as the lyrics view shows it).
+    static func gone(_ lines: [LyricLine], _ j: Int) -> Double { LyricStage.gone(lines, j) }
 
     /// The quiet stretches. One with no words after it (the outro, or a song with no words at all)
     /// never ends: its dots stay dim, since nothing is about to be sung.
@@ -107,7 +102,7 @@ public struct InterludeDots: View {
     public init(model: NowPlayingModel, time: Double, scale: CGFloat) { self.model = model; self.time = time; self.scale = scale }
 
     public var body: some View {
-        if let gap = Interlude.gap(at: time, in: model.lyrics, duration: model.duration) {
+        if let gap = Interlude.gap(at: time, in: model.shownLyrics, duration: model.duration) {
             let pulse = Interlude.beatPulse(at: time, beats: model.rhythm?.beats ?? [])
             Canvas { g, size in
                 Interlude.draw(&g, size: size, gap: gap, time: time, pulse: pulse, scale: scale)
