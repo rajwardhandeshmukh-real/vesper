@@ -5,7 +5,7 @@
 // so scrolling back up restores every scene.
 
 import * as THREE from '../vendor/three-r188/build/three.module.js';
-import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=3';
+import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=4';
 
 const V3 = THREE.Vector3;
 const root = document.documentElement;
