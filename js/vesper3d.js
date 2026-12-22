@@ -3,12 +3,13 @@
 // dragons' swim are ported from the app (WordTexture.glowMaterial, BloomScene, DragonNode), so it
 // looks and moves the way the app does.
 
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as THREE from '../vendor/three-r188/build/three.module.js';
+import { EffectComposer } from '../vendor/three-r188/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/three-r188/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/three-r188/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from '../vendor/three-r188/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from '../vendor/three-r188/examples/jsm/postprocessing/OutputPass.js';
+import { inflateRaw } from './inflate.js';
 
 const V3 = THREE.Vector3;
 export const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
@@ -189,9 +190,11 @@ void main() {
 
 async function loadBin(url) {
   const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`could not load ${url}`);
-  const raw = res.body.pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Response(raw).arrayBuffer();
+  if (!res.ok) throw new Error(`could not load ${url}`);
+  let unpack = null;
+  try { unpack = res.body && new DecompressionStream('deflate-raw'); } catch { /* an older browser */ }
+  if (unpack) return new Response(res.body.pipeThrough(unpack)).arrayBuffer();
+  return inflateRaw(new Uint8Array(await res.arrayBuffer())).buffer;
 }
 
 function loadTexture(url, renderer, repeat) {
@@ -216,7 +219,7 @@ function loadTexture(url, renderer, repeat) {
 
 // Raise this with every new export (and the preloads in index.html), so a browser never pairs an old
 // scene.json with a new scene.bin.
-const SCENE_VERSION = '?v=2';
+const SCENE_VERSION = '?v=3';
 
 /**
  * Builds the scene into `canvas`. Resolves to a controller the story drives every frame.
