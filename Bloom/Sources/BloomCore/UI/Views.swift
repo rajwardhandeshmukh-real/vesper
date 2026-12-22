@@ -621,10 +621,13 @@ enum LyricStage {
 
     static func smooth(_ x: Double) -> Double { let c = min(max(x, 0), 1); return c * c * (3 - 2 * c) }
 
-    /// When the last word of a line has been said.
+    /// When the last word of a line has been said, by either voice.
     static func saidEnd(_ l: LyricLine) -> Double {
-        if let w = l.words.last { return w.end ?? max(l.end ?? w.time + 0.6, w.time + 0.3) }
-        return l.end ?? l.time + 3
+        func end(_ words: [LyricWord]) -> Double? {
+            words.last.map { w in w.end ?? max(l.end ?? w.time + 0.6, w.time + 0.3) }
+        }
+        let said = [end(l.words), end(l.backing)].compactMap { $0 }
+        return said.max() ?? l.end ?? l.time + 3
     }
 
     static func stages(at t: Double, in lines: [LyricLine]) -> [Stage] {

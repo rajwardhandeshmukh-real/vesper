@@ -5,7 +5,11 @@ public struct LyricWord: Codable, Equatable, Hashable {
     public var text: String
     public var time: Double
     public var end: Double?
-    public init(text: String, time: Double, end: Double? = nil) { self.text = text; self.time = time; self.end = end }
+    /// How loud it is guessed to be sung, as a size: 1 normal … 1.32 (see `Voices.loudness`). Nil: 1.
+    public var loud: Double?
+    public init(text: String, time: Double, end: Double? = nil, loud: Double? = nil) {
+        self.text = text; self.time = time; self.end = end; self.loud = loud
+    }
 }
 
 public struct LyricLine: Codable, Equatable, Hashable {
@@ -14,18 +18,22 @@ public struct LyricLine: Codable, Equatable, Hashable {
     public var end: Double?
     /// Word timings. Real ones when the lyrics service has them; otherwise estimated.
     public var words: [LyricWord]
+    /// A second voice singing over this line (the words written in brackets), drawn smaller under it.
+    /// Empty in lyrics as they are fetched; filled in on the lines prepared for showing (`Voices`).
+    public var backing: [LyricWord]
 
-    public init(time: Double, text: String, end: Double? = nil, words: [LyricWord] = []) {
-        self.time = time; self.text = text; self.end = end; self.words = words
+    public init(time: Double, text: String, end: Double? = nil, words: [LyricWord] = [], backing: [LyricWord] = []) {
+        self.time = time; self.text = text; self.end = end; self.words = words; self.backing = backing
     }
 
-    enum CodingKeys: String, CodingKey { case time, text, end, words }
+    enum CodingKeys: String, CodingKey { case time, text, end, words, backing }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         time = try c.decode(Double.self, forKey: .time)
         text = try c.decode(String.self, forKey: .text)
         end = try c.decodeIfPresent(Double.self, forKey: .end)
         words = try c.decodeIfPresent([LyricWord].self, forKey: .words) ?? []
+        backing = try c.decodeIfPresent([LyricWord].self, forKey: .backing) ?? []
     }
 }
 
@@ -78,7 +86,9 @@ public enum LRC {
         // Only lines with words: "♪" and blank lines are the music on its own.
         var out = lines.filter { $0.text.contains { $0.isLetter || $0.isNumber } }
         for i in out.indices {
-            let next = i + 1 < out.count ? out[i + 1].time : out[i].time + 6
+            // The next line sung after this one: one stamped at (nearly) the same moment is another
+            // voice singing over it, not the end of it.
+            let next = out[(i + 1)...].first { $0.time > out[i].time + Voices.together }?.time ?? out[i].time + 6
             var line = out[i]
             if line.words.isEmpty {
                 let parts = line.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)

@@ -1,0 +1,124 @@
+import Foundation
+
+/// Gets timed lyrics ready to show: a second voice is split out to sing under its line, and every word is
+/// given a guess at how loud it is sung, as a size.
+///
+/// Lyrics services never say who sings, but lyric writers put a second voice (backing vocals, an echo,
+/// a featured singer over the main one) in round brackets: `Hold on (hold on)`, `(Oh) here we go`, or a
+/// whole line in brackets after the line it answers. Vesper can't hear the music, so loudness is read
+/// from the words too: the chorus, shouted words, long held notes.
+public enum Voices {
+    /// A line all in brackets joins the line before it when it is sung within this long of that line.
+    public static let attachWithin = 3.0
+    /// Lines stamped this close together are sung at the same time: the later one is a second voice.
+    public static let together = 0.3
+    /// The most words a second voice gathers from lines that follow; more stand as lines of their own.
+    static let mostBacking = 14
+
+    /// The lines ready to show: voices split, then loudness. Doing it again changes nothing.
+    public static func prepare(_ lines: [LyricLine]) -> [LyricLine] {
+        split(lines)
+    }
+
+    // MARK: Second voice
+
+    /// Splits the bracketed words of each line into its `backing`, and folds a line all in brackets
+    /// (or one sung at the same moment) into the line before it. Takes timed lines (`LRC.timed`).
+    public static func split(_ lines: [LyricLine]) -> [LyricLine] {
+        var out: [LyricLine] = []
+        for raw in lines {
+            let l = splitLine(raw)
+            if let p = out.last {
+                let k = out.count - 1
+                let atOnce = l.time - p.time <= together
+                if atOnce, p.words.isEmpty, !l.words.isEmpty {
+                    // A second voice stamped with the main line, written first: the main line leads.
+                    out[k] = joined(l, adding: p.backing)
+                    continue
+                }
+                let answers = l.words.isEmpty && l.time - LyricStage.saidEnd(p) <= attachWithin
+                    && p.backing.count + l.backing.count <= mostBacking
+                if !p.words.isEmpty, atOnce || answers {
+                    out[k] = joined(p, adding: l.words + l.backing, end: l.end)
+                    continue
+                }
+            }
+            out.append(l)
+        }
+        return out
+    }
+
+    /// `line` with more second-voice words (kept in the order they are sung).
+    static func joined(_ line: LyricLine, adding words: [LyricWord], end: Double? = nil) -> LyricLine {
+        var l = line
+        l.backing = inOrder(l.backing + words)
+        if let e = end { l.end = max(l.end ?? e, e) }
+        return l
+    }
+
+    /// Words in the order they are sung; words at the same moment keep their written order.
+    static func inOrder(_ words: [LyricWord]) -> [LyricWord] {
+        words.enumerated()
+            .sorted { $0.element.time != $1.element.time ? $0.element.time < $1.element.time : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
+    /// One line's words cut at its brackets. A line with no brackets comes back as it is.
+    static func splitLine(_ line: LyricLine) -> LyricLine {
+        guard line.text.contains(where: { $0 == "(" || $0 == ")" })
+            || line.words.contains(where: { $0.text.contains("(") || $0.text.contains(")") }) else { return line }
+        var depth = startsInside(line.text) ? 1 : 0
+        var main: [LyricWord] = [], backing: [LyricWord] = []
+        for (i, w) in line.words.enumerated() {
+            // Runs of letters in one voice; brackets themselves are dropped.
+            var runs: [(text: String, inside: Bool)] = []
+            for ch in w.text {
+                if ch == "(" { depth += 1; continue }
+                if ch == ")" { depth = max(0, depth - 1); continue }
+                let inside = depth > 0
+                if let last = runs.last, last.inside == inside { runs[runs.count - 1].text.append(ch) }
+                else { runs.append((String(ch), inside)) }
+            }
+            // Punctuation on its own ("," after a bracket) stays with the word beside it.
+            var kept: [(text: String, inside: Bool)] = []
+            for r in runs {
+                if !r.text.contains(where: { $0.isLetter || $0.isNumber }), !kept.isEmpty { kept[kept.count - 1].text += r.text }
+                else if let f = kept.first, !f.text.contains(where: { $0.isLetter || $0.isNumber }) {
+                    kept[0] = (f.text + r.text, r.inside)
+                } else { kept.append(r) }
+            }
+            kept = kept.filter { !$0.text.isEmpty }
+            guard !kept.isEmpty else { continue }
+            if kept.count == 1 {
+                var p = w; p.text = kept[0].text
+                if kept[0].inside { backing.append(p) } else { main.append(p) }
+                continue
+            }
+            // A word with both voices in it ("baby(yeah)"): its time is shared out by letters.
+            let next = i + 1 < line.words.count ? line.words[i + 1].time : nil
+            let end = w.end ?? next ?? w.time + 0.4
+            let total = Double(kept.reduce(0) { $0 + $1.text.count })
+            var t = w.time
+            for r in kept {
+                let d = (end - w.time) * Double(r.text.count) / total
+                let p = LyricWord(text: r.text, time: t, end: t + d, loud: w.loud)
+                if r.inside { backing.append(p) } else { main.append(p) }
+                t += d
+            }
+        }
+        var l = line
+        l.words = main
+        l.backing = inOrder(line.backing + backing)
+        l.text = (main.isEmpty ? l.backing : main).map(\.text).joined(separator: " ")
+        return l
+    }
+
+    /// Whether a line begins inside brackets opened on the line before: a `)` comes before any `(`.
+    static func startsInside(_ text: String) -> Bool {
+        var depth = 0
+        for ch in text {
+            if ch == "(" { depth += 1 } else if ch == ")" { if depth == 0 { return true }; depth -= 1 }
+        }
+        return false
+    }
+}
