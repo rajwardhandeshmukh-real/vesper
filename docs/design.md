@@ -11,7 +11,8 @@ when chosen in System Settings.
 - New song → new flower, always the same flower for the same title.
 - Everything 3D is built in code (no models or image files).
 - The flower never jumps on the beat: it glows with it and spins slowly; its petals fall through the song.
-- Lyrics: elegant serif, slight matte grain, stretched 10% taller, each letter glowing as it is sung.
+- Lyrics: elegant serif, slight matte grain, stretched 10% taller, each letter lit and glowing in the
+  album's colours as it is sung; louder words bigger; a second singer smaller, under the line.
 - Background: slow moving mesh gradient from the album art's dominant colours.
 - A screen saver version (optional; the user's own Apple screen saver stays selected).
 - While a song plays and Vesper is on screen, the Mac does not sleep or lock itself.
@@ -53,12 +54,27 @@ when chosen in System Settings.
   timing (syllable pieces joined back into words); then synced `.lrc` lines, word times estimated from
   each line's length and pace; then plain lyrics spread over the song; then Music's own lyrics.
   Instrumental and karaoke versions get none. Lyrics arrive about a second after the song starts.
-- **Lyrics view:** one line at a time, never a scrolling list. Each line slides up into place just before it
-  is sung, and once it has been said it fades and drifts away while the next one slides in. Letters start
-  dim and light up with a soft rose glow as they are sung: a slow, held word lights letter by letter across
-  the time the singer holds it; a quick word lights all at once. The glow fades just after the word ends.
+- **Lyrics view:** one line at a time, never a scrolling list. The letters of a line rise into place one
+  after another just before it is sung; once it has been said they fall away like petals (each drifts,
+  turns and fades its own way, in the order they were sung) while the next line rises in. Letters start
+  dim, and the light fills each one smoothly from left to right: a slow, held word fills letter by
+  letter across the time the singer holds it, swelling a little with its letters parting slightly; a
+  quick word snaps in. Sung letters glow in the album's liveliest colour (rose when the cover has none),
+  a little brighter on the beat, and the glow fades just after the word ends. Font: New York (the
+  system serif), slightly stretched vertically, matte grain fill. Each voice is drawn in three layers
+  laid out alike: the letters' dark shadow, the glow, then the letters once (a glow drawn with the
+  letter thickened it; drawn with the grain fill, shadow and glow lit every letter).
+  - **A second voice** (`Voices`): lyrics services mark backing and duet parts with round brackets, so
+    bracketed words (inline, or a whole bracketed line sung within 3 s of the line before or stamped
+    with it) are sung under the line, smaller (0.56), in italics, glowing in the album colour furthest
+    in hue from the first. The line above stays up until they are sung; each run of them rises in just
+    before it is sung. Duets without brackets are not detected.
+  - **Louder, bigger** (`Voices.loudness`): Vesper never hears the song, so how loud a word is sung is
+    guessed from the words: chorus lines (seen twice or more), shouted words in capitals (unless the
+    whole song is in capitals), "!", stretched spellings ("sooo") and long held notes are drawn bigger,
+    up to 1.32 times. Guessed word timings never count as held.
   All of this is computed from the song position every frame (a custom text renderer), not SwiftUI
-  animations. Font: New York (the system serif), slightly stretched vertically, matte grain fill.
+  animations. `BloomPreview --lyrics outDir` renders stills of it from made-up lines.
 - **Colours:** artwork downsampled to 48², k-means started from colours far apart (so a small vivid
   accent, like the red tape on Yeezus, keeps its own colour), specks under 1.5% dropped → up to 5
   colours; fallback colours hashed from the album name.
@@ -171,8 +187,10 @@ when chosen in System Settings.
   along its bearing instead. While riding, the song title and artist sit at the top centre, the side
   lyrics and badge hide, and the lyrics are written round the flower on an oval that hugs the bloom's
   real outline (measured every frame): short lines arch over the top, long ones carry on round the
-  bottom, reading left to right; lines slide in round the oval from the left and leave to the right,
-  and each letter lights up as it is sung exactly as in the normal view. Double-click, Esc, ⌘0 or
+  bottom, reading left to right; lines slide in round the oval from the left and leave to the right.
+  As in the normal view, louder words are bigger and each letter fills with light and glows in the
+  album's colour as it is sung; a second voice runs smaller, in italics, round an oval just inside the
+  main one (on the flower side), rising in when it is about to be sung. Double-click, Esc, ⌘0 or
   zooming out climbs back out. ⌘R rides the next dragon.
 - **Stem:** a gently S-curved, tapering stem with a swelling under the bloom, leaves on short stalks in a
   spiral; roses get compound three-leaflet leaves, and roses and camellias get hooked thorns.
@@ -190,7 +208,8 @@ when chosen in System Settings.
 - **Interludes:** while nobody sings (an intro, a break of 5 s or more, the outro, or a song with no
   lyrics found), three dots stand in the lyrics' place, in the lyrics' own look: matte paper, dim like
   a letter not yet sung. They light one after another, slowly, across the whole quiet, with the same
-  rose glow as a sung letter, so the third is fully lit just before the first line slides in. While
+  glow as a sung letter (in the album's colour), so the third is fully lit just before the first line
+  slides in. While
   dim they breathe; once lit they swell a little on the beat; they leave the way a sung line does,
   rising as they fade. With no words to come (the outro, or a song with no words) they stay dim
   until the song ends. (The user disliked
