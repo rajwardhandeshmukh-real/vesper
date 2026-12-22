@@ -68,8 +68,8 @@ enum LyricLook {
     static let dim = 0.22
     /// Rising in: how far below it starts, how long it takes, how blurred it starts.
     static let rise = 14.0, riseTime = 0.45, riseBlur = 4.0
-    /// Going (over `LyricStage.leave`): the letter shrinks this much and softens this much (points at
-    /// scale 1) as it breaks into dust, gone a little after halfway.
+    /// Going (over `LyricStage.leave`): the letter shrinks this much in the flat view and softens this
+    /// much (points at scale 1) as it breaks into dust, gone a little after halfway.
     static let dustShrink = 0.18, dustBlur = 2.0, dustFade = 1.7
     /// The dust: specks a letter, how far they rise and drift (in ems), and how big they are.
     static let specks = 6, dustRiseLeast = 0.6, dustRiseMost = 1.3, dustDrift = 0.35, speckSize = 0.045
@@ -150,16 +150,17 @@ enum LyricLook {
 
         // A held note swells and its letters part a little while it sounds, then settle.
         let hold = lt.held * s((t - lt.wordStart) / 0.4) * (1 - s((t - lt.end) / 0.35))
-        var swell = (1 + heldSwell * hold) * (1 - dustShrink * away)
+        var swell = 1 + heldSwell * hold
         if lt.quick {
             let u = (t - lt.wordStart) / quickTime
-            if u > 0 && u < 1 { swell = max(swell, (1 + quickSwell * sin(.pi * u)) * (1 - dustShrink * away)) }
+            if u > 0 && u < 1 { swell = max(swell, 1 + quickSwell * sin(.pi * u)) }
         }
         let half = Double(lt.count - 1) / 2
         let step = min(spreadStep, spreadMost / max(half, 1))
         let spread = (Double(lt.index) - half) * step * hold
 
-        // Going, it stays where it is: it shrinks, softens and fades as it breaks into dust (`dust`).
+        // Going, it stays where it is and softens and fades as it breaks into dust (`dust`); the flat
+        // view also shrinks it (`dustShrink`), the ride ring slides its lines out its own way.
         return LetterState(
             fill: fill, glow: glow, swell: swell, spread: spread,
             dy: (1 - inAmount) * rise,

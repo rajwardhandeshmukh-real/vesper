@@ -97,6 +97,15 @@ import CoreGraphics
         #expect(state(all.first!, exitAt + 0.3).opacity < state(all.last!, exitAt + 0.3).opacity)
     }
 
+    @Test func aGoingLetterKeepsItsSwell() {
+        // The ride ring scales its letters by `swell` and slides its lines out its own way: going, they
+        // must not shrink there. (The flat view shrinks them as they break into dust.)
+        let stay = lit(line)[0]
+        for t in stride(from: exitAt, through: exitAt + spread + LyricStage.leave, by: 0.05) {
+            #expect(state(stay, t).swell == 1)
+        }
+    }
+
     @Test func theDustFloatsUpAndFades() {
         let lt = lit(line)[0]
         #expect(LyricLook.dust(lt, away: 0, width: 0.6).isEmpty)

@@ -924,9 +924,10 @@ struct SungTextRenderer: TextRenderer {
                 var c = ctx
                 c.opacity = st.opacity
                 if st.blur > 0.05 { c.addFilter(.blur(radius: st.blur * sc)) }
-                // Move, turn and swell the letter about its middle.
+                // Move and swell the letter about its middle; going, it shrinks as it breaks into dust.
                 c.translateBy(x: b.midX + st.spread * em, y: b.midY + st.dy * sc)
-                c.scaleBy(x: st.swell, y: st.swell)
+                let size = st.swell * (1 - LyricLook.dustShrink * st.away)
+                c.scaleBy(x: size, y: size)
                 c.translateBy(x: -b.midX, y: -b.midY)
                 if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
                 if st.fill < 1, pass == .letters {
