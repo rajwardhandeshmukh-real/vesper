@@ -670,13 +670,6 @@ enum LyricStage {
     }
 }
 
-/// When one letter lights up: `start` … `start + span`, glowing until a little after `end`.
-struct LetterTime: TextAttribute {
-    var start: Double
-    var span: Double
-    var end: Double
-}
-
 struct LyricLineView: View {
     let line: LyricLine
     let time: Double
@@ -708,23 +701,7 @@ struct LyricLineView: View {
 
     /// Every letter of the line with when it is sung (spaces have no time).
     static func letters(for line: LyricLine) -> [(text: String, time: LetterTime?)] {
-        var out: [(text: String, time: LetterTime?)] = []
-        let words = line.words
-        for (k, w) in words.enumerated() {
-            let next = k + 1 < words.count ? words[k + 1].time : (line.end ?? w.time + 0.7)
-            let end = min(max(w.end ?? next, w.time + 0.1), w.time + 3)
-            let letters = Array(w.text)
-            let n = max(letters.count, 1)
-            let d = end - w.time
-            let slow = d / Double(n) >= 0.07 && d >= 0.3
-            for (c, ch) in letters.enumerated() {
-                let start = slow ? w.time + d * 0.85 * Double(c) / Double(n) : w.time + 0.012 * Double(c)
-                let span = slow ? max(0.16, d * 0.85 / Double(n) * 2.2) : 0.2
-                out.append((String(ch), LetterTime(start: start, span: span, end: end)))
-            }
-            if k + 1 < words.count { out.append((" ", nil)) }
-        }
-        return out
+        LyricLook.letters(for: line).main.map { ($0.text, $0.time) }
     }
 }
 
