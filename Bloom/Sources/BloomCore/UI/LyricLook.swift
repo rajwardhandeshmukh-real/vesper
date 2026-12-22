@@ -137,7 +137,8 @@ enum LyricLook {
         let away = s((t - exitAt - delay) / LyricStage.leave)
 
         let fill = min(max((t - lt.start) / lt.span, 0), 1)
-        let sing = s((t - lt.start) / 0.15) * (1 - s((t - lt.end) / 0.9))
+        let lightUp = s((t - lt.start) / 0.15)                 // the light coming onto it as it is sung
+        let sing = lightUp * (1 - s((t - lt.end) / 0.9))
         let glow = sing * (0.85 + 0.15 * min(max(pulse, 0), 1))
 
         // A held note swells and its letters part a little while it sounds, then settle.
@@ -161,7 +162,8 @@ enum LyricLook {
             blur: (1 - inAmount) * riseBlur + away * driftBlur,
             away: away,
             lift: driftUp * away,
-            flare: inAmount * flare(away))
+            // A word still being sung as its line goes (a fast line) eases into its flare as it lights.
+            flare: inAmount * lightUp * flare(away))
     }
 
     /// A going letter's glow flaring in the album colour, `away` of the way through going: it comes up

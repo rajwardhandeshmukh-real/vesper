@@ -104,6 +104,20 @@ import CoreGraphics
         #expect(LyricLook.grow(1) >= 1.06 && LyricLook.grow(1) <= 1.1)
     }
 
+    @Test func aWordSungAsItsLineGoesEasesIntoItsFlare() {
+        // A fast line: its last word ("go", 12.6) is sung after its letters have started to go. Its
+        // flare must come up with its singing, as a glow does, not snap on in a frame.
+        let g = lit(line).filter { $0.word == 3 }[0]
+        let early = 12.4
+        #expect(LyricLook.state(g, at: g.start, exitAt: early, spread: 0, pulse: 0).flare < 0.05)
+        var last = 0.0
+        for t in stride(from: g.start, through: g.start + 0.3, by: 1.0 / 60) {
+            let f = LyricLook.state(g, at: t, exitAt: early, spread: 0, pulse: 0).flare
+            #expect(f - last <= 0.25, "jump at \(t)")
+            last = f
+        }
+    }
+
     @Test func aGoingLetterKeepsItsSwellAndGlow() {
         // The ride ring scales and lights its letters by `swell` and `glow`, and slides its lines out its
         // own way: going, they must not change there. (The flat view drifts, grows and flares them.)
