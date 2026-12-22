@@ -5,7 +5,7 @@
 // so scrolling back up restores every scene.
 
 import * as THREE from '../vendor/three-r188/build/three.module.js';
-import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=4';
+import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=5';
 
 const V3 = THREE.Vector3;
 const root = document.documentElement;
@@ -664,6 +664,8 @@ async function main() {
       if (fall && !v.isReleased(k)) v.releasePetal(k);
       else if (!fall && v.isReleased(k)) v.restorePetal(k, regrowing ? 1.6 : 0.7, regrowing ? 0.45 * k / N : 0);
     }
+    // As they fall, the bud beside them opens (BloomScene.budOpening); it shuts again as the flower grows back.
+    v.setBud(ending ? clamp((at.p - shedAt[0]) / (shedAt[N - 1] - shedAt[0]), 0, 1) : 0);
     FIRE.forEach(([from, who], j) => {
       if (!ending || at.p < from - 0.05) fireArmed[j] = true;
       else if (fireArmed[j] && at.p >= from) {
