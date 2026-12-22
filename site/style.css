@@ -236,22 +236,23 @@ h3 { margin: 3rem 0 1rem; font-weight: 600; font-size: 1.5rem; line-height: 1.2;
 }
 .cover.swap { opacity: 0.2; }
 .lyric {
+  display: grid;
+  flex: 1 1 auto;                      /* the row's width, whatever the line: wrapping stays put */
+  min-width: 0;
   margin: 0;
   font-weight: 600;
   font-size: clamp(1.7rem, 2.9vw, 2.5rem);
   line-height: 1.15;
   transform: scaleY(1.1);
   transform-origin: left center;
-  transition: opacity 0.45s ease, transform 0.45s ease;
 }
-.lyric.gone { opacity: 0; transform: translateY(-0.35em) scaleY(1.1); }
-.lyric.coming { opacity: 0; transform: translateY(0.45em) scaleY(1.1); transition: none; }
+/* Each letter is moved, lit and faded by story.js, as the app does it (see `LyricLook`). A line going
+   and the next coming in share one place. */
+.lyric .line { grid-area: 1 / 1; align-self: center; }
+.lyric .voice { display: block; }
+.lyric .voice.second { margin-top: 0.3em; font-size: 0.56em; font-weight: 500; font-style: italic; }
 .lyric .w { display: inline-block; white-space: nowrap; }
-.lyric .l {
-  color: rgba(255, 236, 244, 0.26);
-  transition: color 0.22s ease, text-shadow 0.22s ease;
-}
-.lyric .l.on { color: #fff; text-shadow: 0 0 0.4em rgba(255, 116, 180, 0.85), 0 0 0.06em #fff; }
+.lyric .l { display: inline-block; color: rgba(255, 236, 244, 0.22); will-change: transform; }
 .lyric .dot {
   display: inline-block;
   width: 0.32em;
@@ -259,9 +260,7 @@ h3 { margin: 3rem 0 1rem; font-weight: 600; font-size: 1.5rem; line-height: 1.2;
   margin-right: 0.38em;
   border-radius: 50%;
   background: rgba(255, 236, 244, 0.2);
-  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
-.lyric .dot.on { background: #fff; box-shadow: 0 0 0.5em rgba(255, 116, 180, 0.9); }
 
 /* The ending: the song's clock running out. */
 .clock { display: flex; align-items: center; gap: 0.9rem; margin-top: 1.6rem; }
@@ -346,6 +345,6 @@ details p { margin: 0 0 1.2rem; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   .sung.singing .letter { animation: none; color: #fff; }
-  .stage, .poster, .download, .pill, summary::after, .lyric, .lyric .l, .cover { transition: none; }
+  .stage, .poster, .download, .pill, summary::after, .cover { transition: none; }
   .poster { animation-duration: 0.01s; }
 }

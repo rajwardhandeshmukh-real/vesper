@@ -265,7 +265,10 @@ when chosen in System Settings.
   writes the flower and dragons for "Vesper" (nodes, meshes, materials, word textures, the dragons'
   paths and clearance), and `site/js/vesper3d.js` ports the glow shader, backdrop, dragon swim, ride
   camera, petal fall and fire. Design and plan: `docs/superpowers/`. The beat is steady at 84 bpm and
-  the lyrics are made up. Phones get a closer camera and fewer tube sides; reduced motion gets a still
+  the lyrics are made up; `story.js` draws them as the app does (`LyricLook`): letters rise in, words
+  fill with light, loud words are bigger and held ones swell, a second voice sings smaller underneath,
+  and a said line drifts up, flares once in the album's colour and melts into light as the next rises
+  in. Phones get a closer camera and fewer tube sides; reduced motion gets a still
   view per scene (no beat, fire or fall); without WebGL2 it is an ordinary page with pictures
   (`BloomPreview --ui dir "Vesper"`). The Download button links to
   `releases/latest/download/Vesper.dmg`; site.js fills in the newest version and size from the GitHub
