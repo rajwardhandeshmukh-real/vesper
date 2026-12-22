@@ -11,7 +11,8 @@
   --muted: rgba(255, 228, 240, 0.74);
   --line: rgba(255, 190, 220, 0.16);
   --serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --gutter: clamp(1.25rem, 5vw, 4.5rem);
+  /* Never under a phone's notch when it's on its side. */
+  --gutter: max(clamp(1.25rem, 5vw, 4.5rem), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   /* The left edge everything lines up on: the gutter, or wider to centre a 76rem column. */
   --edge: max(var(--gutter), calc((100vw - 76rem) / 2));
   --scrim: 0.6;            /* how dark the side of the scene behind the words is (story.js) */
@@ -24,6 +25,7 @@
 html { background: var(--night); color: var(--ink); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
+  touch-action: pan-y pinch-zoom;   /* a vertical swipe scrolls, a sideways one turns the flower */
   font-family: var(--serif);
   font-size: 1.125rem;
   line-height: 1.65;
@@ -48,7 +50,7 @@ em { font-style: italic; color: #fff; }
   display: block;
   opacity: 0;
   transition: opacity 1.2s ease;
-  touch-action: pan-y;     /* a vertical swipe always scrolls the page; a sideways one turns the flower */
+  touch-action: pan-y pinch-zoom;
   cursor: grab;
 }
 .stage.dragging { cursor: grabbing; }
@@ -104,7 +106,7 @@ em { font-style: italic; color: #fff; }
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem var(--edge);
+  padding: calc(1rem + env(safe-area-inset-top, 0px)) var(--edge) 1rem;
 }
 /* A band of night behind the bar, so words scrolling up fade out under it rather than collide. */
 .bar::before {
@@ -127,6 +129,8 @@ em { font-style: italic; color: #fff; }
 }
 .brand img { width: 32px; height: 32px; }
 .pill {
+  flex: none;
+  white-space: nowrap;
   padding: 0.45rem 1.05rem;
   border-radius: 999px;
   background: rgba(255, 116, 180, 0.16);
@@ -143,24 +147,36 @@ em { font-style: italic; color: #fff; }
 main { position: relative; pointer-events: none; }
 .copy, .bar { pointer-events: auto; }
 
-.scene { height: 200svh; }
-.hero { height: 150svh; }
-.scene[data-scene="ending"] { height: 270svh; }
+/* (Every svh has a vh before it, for browsers from before 2022.) */
+.scene { height: 200vh; height: 200svh; }
+.hero { height: 150vh; height: 150svh; }
+.scene[data-scene="ending"] { height: 270vh; height: 270svh; }
 .pin {
+  position: -webkit-sticky;
   position: sticky;
   top: 0;
+  height: 100vh;
   height: 100svh;
   display: flex;
   align-items: center;
   padding: 5rem var(--edge) 3rem;
 }
-.copy { width: 100%; max-width: 31rem; }
+.copy { width: 100%; max-width: min(31rem, 50vw); }
+/* Words too tall for their part of the screen move up through a window of their own (`--window` high,
+   see story.js), softly fading at its edges. */
+.pin.long {
+  align-items: flex-end;
+  --soft: linear-gradient(180deg, transparent calc(100% - var(--window) - 0.7rem),
+    #000 calc(100% - var(--window) + 0.6rem), #000 calc(100% - 1.6rem), transparent 100%);
+  -webkit-mask-image: var(--soft);
+  mask-image: var(--soft);
+}
 .copy p, .copy li, .copy summary { text-shadow: var(--halo); }
 
 .sung {
   margin: 0 0 1.5rem;
   font-weight: 600;
-  font-size: clamp(3rem, 6.4vw, 5.6rem);
+  font-size: clamp(2rem, min(6.4vw, 12.5vh), 5.6rem);
   line-height: 1.02;
   letter-spacing: -0.01em;
   transform: scaleY(1.1);
@@ -169,7 +185,7 @@ main { position: relative; pointer-events: none; }
   color: #fff;
   text-shadow: 0 0 0.32em rgba(255, 116, 180, 0.55), 0 0 0.06em rgba(255, 255, 255, 0.5);
 }
-.hero .copy { max-width: 38rem; }
+.hero .copy { max-width: min(38rem, 54vw); }
 .sung .word { display: inline-block; white-space: nowrap; }
 .sung .letter { display: inline-block; }
 /* While it's being sung (set by site.js), each letter waits dim, then lights up in turn. */
@@ -221,6 +237,9 @@ h3 { margin: 3rem 0 1rem; font-weight: 600; font-size: 1.5rem; line-height: 1.2;
 .download:active { background: #f565a8; }
 .fine { margin: 0; max-width: 30rem; font-size: 0.95rem; line-height: 1.5; color: var(--muted); text-shadow: var(--halo); }
 .hint { margin: 2.5rem 0 0; font-size: 0.95rem; font-style: italic; color: rgba(255, 228, 240, 0.6); }
+/* On anything but a Mac the buttons send the page to one instead (site.js), so the download's version
+   and size step aside. */
+.elsewhere .mac-only { display: none; }
 
 /* The lyric scene: a line set like the app's lyrics, its letters lit by story.js on the beat. */
 
@@ -270,7 +289,7 @@ h3 { margin: 3rem 0 1rem; font-weight: 600; font-size: 1.5rem; line-height: 1.2;
 
 /* The last scene: the download, how to install, questions. It scrolls normally over the regrown flower. */
 
-.last { height: auto; padding: 38svh var(--edge) 0; }
+.last { height: auto; padding: 38vh var(--edge) 0; padding: 38svh var(--edge) 0; }
 .last .copy { max-width: 36rem; }
 .steps { list-style: none; counter-reset: step; margin: 0 0 1rem; padding: 0; display: grid; gap: 1.25rem; }
 .steps li { counter-increment: step; position: relative; min-height: 2.2rem; padding-left: 3.4rem; color: var(--muted); }
@@ -314,33 +333,96 @@ details p { margin: 0 0 1.2rem; color: var(--muted); }
 .still .still-only { display: block; margin: 1.75rem 0 0; }
 .still .still-only img { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 0 70px -24px rgba(255, 116, 180, 0.35); }
 .still .live-only, .still .stage, .still .scrim, .still .ride-title { display: none; }
-.still .poster { position: absolute; animation: none; opacity: 1; height: 100svh; }
+.still .poster { position: absolute; animation: none; opacity: 1; height: 100vh; height: 100svh; }
 .still .poster::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(34, 3, 15, 0.7), rgba(34, 3, 15, 0.2) 60%), linear-gradient(180deg, rgba(34, 3, 15, 0) 70%, var(--night)); }
 .still main { pointer-events: auto; }
-.still .scene { height: auto; }
-.still .pin { position: static; height: auto; padding-top: 4rem; padding-bottom: 4rem; }
-.still .hero .pin { min-height: 100svh; }
+.still .scene { height: auto; min-height: 0 !important; }
+.still .pin { position: static; height: auto; padding-top: 4rem; padding-bottom: 4rem; -webkit-mask-image: none; mask-image: none; }
+.still .hero .pin { min-height: 100vh; min-height: 100svh; }
+.still .copy { transform: none !important; opacity: 1 !important; }
 .still .copy { max-width: 44rem; }
 .still .last { padding-top: 2rem; }
 
-/* Phones and tall windows: the flower in the upper part, the words below it. */
+/* Phones held upright, and tall windows: the flower in the upper part, the words below it, on a dark
+   that starts just above them (story.js moves it there). The same query as story.js's `tallQuery`. */
 
-@media (max-aspect-ratio: 1/1), (max-width: 760px) {
-  .pin { align-items: flex-end; padding: 5rem var(--gutter) max(2rem, env(safe-area-inset-bottom)); }
-  .copy, .hero .copy { max-width: 34rem; }
-  .scrim { background: linear-gradient(0deg, rgba(34, 3, 15, 0.92) 0%, rgba(34, 3, 15, 0.7) 32%, rgba(34, 3, 15, 0) 58%); }
-  .sung { font-size: clamp(2.3rem, 10.4vw, 4rem); margin-bottom: 0.75rem; }
-  .lede { font-size: 1.05rem; margin-bottom: 1.25rem; }
+@media (max-aspect-ratio: 11/10) {
+  .bar::before {
+    bottom: -1.75rem;
+    background: linear-gradient(180deg, rgba(34, 3, 15, 0.985) 0, rgba(34, 3, 15, 0.97) calc(100% - 2.8rem),
+      rgba(34, 3, 15, 0.5) calc(100% - 1.2rem), rgba(34, 3, 15, 0));
+  }
+  .pin { align-items: flex-end; padding: 5rem var(--gutter) max(1.75rem, env(safe-area-inset-bottom, 0px)); }
+  .copy, .hero .copy, .last .copy { max-width: 36rem; }
+  .scrim {
+    top: -6rem;
+    bottom: -6rem;
+    background: linear-gradient(180deg, rgba(34, 3, 15, 0) 0, rgba(34, 3, 15, 0.42) 3.5rem,
+      rgba(34, 3, 15, 0.8) 7rem, rgba(34, 3, 15, 0.92) 14rem);
+  }
+  .sung { font-size: clamp(2.1rem, min(10.4vw, 7.4vh), 4.4rem); margin-bottom: 0.75rem; }
+  .lede { font-size: 1.15rem; margin-bottom: 1.25rem; }
   .hint { margin-top: 0.9rem; }
-  h2 { font-size: clamp(1.75rem, 7.4vw, 2.4rem); }
+  h2 { font-size: clamp(1.7rem, 7.2vw, 2.7rem); }
   .singer { min-height: 5.2rem; margin: 1rem 0 1.2rem; }
+  .lyric { font-size: clamp(1.6rem, 6.4vw, 2.5rem); }
   .ride-title { top: 4rem; }
-  .last { padding: 48svh var(--gutter) 0; }
+  .last { padding: 48vh var(--gutter) 0; padding: 48svh var(--gutter) 0; }
   .still .poster { background-position: 76% 45%; }
+  .still .poster::after { background: linear-gradient(180deg, rgba(34, 3, 15, 0) 18%, rgba(34, 3, 15, 0.8) 46%, rgba(34, 3, 15, 0.94) 64%, var(--night)); }
+  .still .hero .pin { padding-bottom: 2rem; }
 }
-@media (max-width: 480px) {
-  .pill { font-size: 0.92rem; padding: 0.4rem 0.9rem; }
-  .copy > p { font-size: 1.05rem; }
+@media (max-width: 520px) and (max-aspect-ratio: 11/10) {
+  .bar { padding-top: calc(0.8rem + env(safe-area-inset-top, 0px)); padding-bottom: 0.8rem; }
+  .pill { font-size: 0.92rem; padding: 0.45rem 0.95rem; }
+  .lede { font-size: 1rem; line-height: 1.5; margin-bottom: 1rem; }
+  .copy > p { font-size: 1.03rem; line-height: 1.55; }
+  .copy > .lede { font-size: 1rem; line-height: 1.5; }
+  .copy > .hint { font-size: 0.9rem; margin-top: 0.6rem; }
+  .get { gap: 0.55rem; }
+  .download { font-size: 1.1rem; padding: 0.8rem 1.45rem 0.8rem 1.25rem; }
+  .fine { font-size: 0.9rem; }
+  .cover { width: 2.9rem; height: 2.9rem; }
+  .singer { gap: 0.9rem; }
+}
+@media (max-width: 350px) {
+  .pill { font-size: 0.85rem; padding: 0.4rem 0.8rem; }
+  .bar { gap: 0.6rem; }
+}
+/* The smallest phones: the button and the flower matter more than the last few lines. */
+@media (max-height: 580px) and (max-aspect-ratio: 11/10) {
+  .copy > .lede { font-size: 0.95rem; line-height: 1.42; margin-bottom: 0.8rem; }
+  .copy > .hint { display: none; }
+  .pin { padding-bottom: 1.1rem; }
+}
+
+/* A phone on its side: words on the left, the flower on the right, both made to fit. */
+@media (max-height: 520px) and (min-aspect-ratio: 11/10) {
+  .bar { padding-top: calc(0.55rem + env(safe-area-inset-top, 0px)); padding-bottom: 0.55rem; }
+  .bar::before {
+    bottom: -1.1rem;
+    background: linear-gradient(180deg, rgba(34, 3, 15, 0.985) 0, rgba(34, 3, 15, 0.97) calc(100% - 1.9rem),
+      rgba(34, 3, 15, 0.5) calc(100% - 0.8rem), rgba(34, 3, 15, 0));
+  }
+  .copy, .hero .copy { max-width: min(31rem, 48vw); }
+  .scrim { background: linear-gradient(90deg, rgba(34, 3, 15, 0.95) 0%, rgba(34, 3, 15, 0.8) 36%, rgba(34, 3, 15, 0) 66%); }
+  .brand { font-size: 1.1rem; }
+  .brand img { width: 26px; height: 26px; }
+  .pill { font-size: 0.88rem; padding: 0.35rem 0.9rem; }
+  .pin { padding: 3.2rem var(--edge) max(0.9rem, env(safe-area-inset-bottom, 0px)); }
+  .sung { font-size: clamp(1.7rem, 10vh, 2.6rem); margin-bottom: 0.5rem; }
+  .copy > p { font-size: 0.97rem; line-height: 1.5; margin-bottom: 0.7rem; }
+  .copy > .lede { font-size: 0.93rem; line-height: 1.42; margin-bottom: 0.7rem; }
+  .copy > .hint { display: none; }
+  .get { gap: 0.45rem; }
+  .download { font-size: 1rem; padding: 0.6rem 1.25rem 0.6rem 1.05rem; }
+  .fine { font-size: 0.85rem; }
+  h2 { font-size: 1.6rem; margin-bottom: 0.7rem; }
+  .singer { min-height: 3.6rem; margin: 0.7rem 0 0.9rem; gap: 0.8rem; }
+  .cover { width: 2.4rem; height: 2.4rem; border-radius: 6px; }
+  .lyric { font-size: 1.45rem; }
+  .ride-title { top: 0.65rem; font-size: 1.35rem; }
+  .last .copy { max-width: min(36rem, 52vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -26,15 +26,63 @@
       }
       letters.append(word);
     });
-    sung.replaceChildren(letters);
+    sung.textContent = "";
+    sung.append(letters);
     sung.classList.add("singing");
   }
 
-  // Vesper only runs on a Mac: say so to anyone visiting from something else.
+  // Can this browser run the live scene (story.js) at all? If not, the page with pictures instead of
+  // long empty scenes. The scene marks the page "starting" as soon as it runs.
+  const root = document.documentElement;
+  const pictures = () => { if (!root.classList.contains("starting")) root.classList.add("still"); };
+  const story = document.querySelector('script[type="module"]');
+  if (story) story.addEventListener("error", pictures);
+  addEventListener("load", () => setTimeout(pictures, 1500));
+
+  if (matchMedia("(pointer: coarse)").matches) {
+    document.querySelectorAll("[data-turn]").forEach((el) => { el.textContent = "Swipe to turn the flower."; });
+  }
+
+  // Vesper only runs on a Mac. Anywhere else a download would be a file you can't open, so the
+  // buttons send this page to your Mac instead (AirDrop, Messages, Mail…), or copy its link.
   const ua = navigator.userAgent;
   const iPad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
   const mac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad|iPod/.test(ua) && !iPad;
-  if (!mac) document.querySelectorAll(".not-mac").forEach((el) => { el.hidden = false; });
+  if (!mac) {
+    root.classList.add("elsewhere");
+    const page = location.origin + location.pathname;
+    const notes = [...document.querySelectorAll(".not-mac")];
+    notes.forEach((el) => { el.hidden = false; });
+    const say = (text) => notes.forEach((el) => { el.textContent = text; });
+    const copied = () => say("Link copied. Open it on your Mac to download Vesper.");
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(page); return copied(); } catch { /* the old way, below */ }
+      const box = document.createElement("textarea");
+      box.value = page;
+      box.setAttribute("readonly", "");
+      box.style.cssText = "position: fixed; top: 0; left: 0; opacity: 0; font-size: 16px";
+      document.body.append(box);
+      box.select();
+      let done = false;
+      try { done = document.execCommand("copy"); } catch { /* no copying at all: say the address */ }
+      box.remove();
+      if (done) copied(); else say("On your Mac, open " + page.replace(/^https?:\/\//, ""));
+    };
+    document.querySelectorAll("[data-download]").forEach((el) => {
+      el.href = page;
+      el.setAttribute("role", "button");
+      el.querySelector("[data-label]").textContent = "Send to your Mac";
+      const arrow = el.querySelector("path");
+      if (arrow) arrow.setAttribute("d", "M10 12.5V2.3m0 0L5.8 6.5M10 2.3l4.2 4.2M3.5 11v6h13v-6");
+      el.addEventListener("click", async (e) => {
+        e.preventDefault();
+        if (!navigator.share) return copy();
+        try { await navigator.share({ title: "Vesper, a flower for every song", url: page }); }
+        catch (err) { if (!err || err.name !== "AbortError") copy(); }     // closing the sheet is fine
+      });
+      el.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); el.click(); } });
+    });
+  }
 
   // The newest release's version and size. The page already names the current one, so a failed
   // request changes nothing.
@@ -50,7 +98,7 @@
       if (dmg) {
         const mb = (dmg.size / 1e6).toFixed(1) + " MB";
         document.querySelectorAll("[data-size]").forEach((el) => { el.textContent = mb; });
-        document.querySelectorAll("[data-download]").forEach((el) => { el.href = dmg.browser_download_url; });
+        if (mac) document.querySelectorAll("[data-download]").forEach((el) => { el.href = dmg.browser_download_url; });
       }
     })
     .catch(() => {});

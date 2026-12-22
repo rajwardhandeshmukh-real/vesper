@@ -4,21 +4,24 @@
 // you've scrolled, except what plays out in time once it's begun (a petal falling, a breath of fire),
 // so scrolling back up restores every scene.
 
-import * as THREE from 'three';
-import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=2';
+import * as THREE from '../vendor/three-r188/build/three.module.js';
+import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=3';
 
 const V3 = THREE.Vector3;
 const root = document.documentElement;
 const canvas = document.querySelector('.stage');
+root.classList.add('starting');          // tells site.js that this browser could run the story at all
 const ease = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
 
 // Reduced motion: a still view for each scene, nothing moving on its own.
 const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 let still = motionQuery.matches;
 const mobile = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// The words below the flower (phones, tall windows) rather than beside it. The same query as style.css.
+const tallQuery = matchMedia('(max-aspect-ratio: 11/10)');
 
 function supported() {
-  if (!('DecompressionStream' in window) || !HTMLCanvasElement.prototype.getContext) return false;
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -31,20 +34,72 @@ function supported() {
 
 const sections = [...document.querySelectorAll('[data-scene]')];
 const SCENE = Object.fromEntries(sections.map((s, i) => [s.dataset.scene, i]));
-let layout = [], pinH = innerHeight;
+const parts = sections.map((el) => ({ el, pin: el.querySelector('.pin'), copy: el.querySelector('.copy') }));
+const barEl = document.querySelector('.bar');
+const scrimEl = document.querySelector('.scrim');
+let layout = [], pinH = innerHeight, tall = tallQuery.matches, laidOut = 0;
+/**
+ * Fits the words to the screen, whatever its size and the reader's text size, and finds the room they
+ * leave for the flower. Words taller than their part of the screen get a window of their own there and
+ * move up through it as you scroll (`slide`), so none are ever hidden behind the bar or on the flower.
+ */
 function measure() {
-  pinH = document.querySelector('.pin')?.offsetHeight || innerHeight;
-  layout = sections.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, height: r.height }; });
+  if (root.classList.contains('still')) return;
+  tall = tallQuery.matches;
+  const bar = barEl.offsetHeight;
+  pinH = parts[0].pin.offsetHeight || innerHeight;
+  const found = parts.map(({ el, pin, copy }, i) => {
+    if (!pin) return { over: 0, top: bar, bottom: parseFloat(getComputedStyle(el).paddingTop) || pinH / 2 };
+    const low = parseFloat(getComputedStyle(pin).paddingBottom) || 0;
+    const words = copy.offsetHeight, most = pinH - bar - low - 6;
+    // The first scene's button must never wait below: its words may take all the room there is.
+    const room = tall && i > 0 ? Math.min(Math.max(pinH * 0.56, 250), most) : most;
+    const over = words > room + 2 ? words - room : 0;
+    return { over, low, room, top: bar, bottom: pinH - low - Math.min(words, room) };
+  });
+  parts.forEach(({ el, pin }, i) => {
+    if (!pin) return;
+    const { over, low, room } = found[i];
+    pin.classList.toggle('long', over > 0);
+    pin.style.setProperty('--window', `${Math.round(room + low)}px`);
+    // Enough scrolling to read it all, with a pause before it starts to move and after it stops.
+    el.style.minHeight = over > 0 ? `${Math.ceil(pinH * 1.7 + over)}px` : '';
+  });
+  layout = sections.map((el, i) => {
+    const r = el.getBoundingClientRect();
+    return { ...found[i], start: r.top + scrollY, height: r.height };
+  });
+  laidOut++;
+}
+/** Moves words that don't fit through their window, and lets words that are leaving fade before they
+    reach the flower above them. */
+function slide(y) {
+  parts.forEach(({ pin, copy }, i) => {
+    if (!pin) return;
+    const s = layout[i], hold = s.height - pinH;
+    if (y < s.start - pinH * 1.2 || y > s.start + s.height + pinH * 0.2) return;
+    let move = 0;
+    if (s.over > 0) {
+      const wait = Math.max(hold - s.over, 0) / 2;
+      move = s.over * (1 - clamp((y - s.start - wait) / s.over, 0, 1));
+    }
+    const leaving = tall ? clamp((y - s.start - hold) / (pinH * 0.3), 0, 1) : 0;
+    const look = `${move.toFixed(1)}|${leaving.toFixed(3)}`;
+    if (copy.dataset.look === look) return;
+    copy.dataset.look = look;
+    copy.style.transform = move ? `translateY(${move.toFixed(1)}px)` : '';
+    copy.style.opacity = leaving ? (1 - leaving).toFixed(3) : '';
+  });
 }
 function where(y) {
   const n = layout.length;
   for (let i = 0; i < n; i++) {
     const s = layout[i];
-    if (i === n - 1) return { i, p: clamp((y - s.top) / Math.max(s.height - pinH, 1), 0, 1), b: 0 };
-    if (y < s.top + s.height) {
+    if (i === n - 1) return { i, p: clamp((y - s.start) / Math.max(s.height - pinH, 1), 0, 1), b: 0 };
+    if (y < s.start + s.height) {
       const hold = Math.max(s.height - pinH, 1);
-      if (y < s.top + hold) return { i, p: clamp((y - s.top) / hold, 0, 1), b: 0 };
-      return { i, p: 1, b: clamp((y - s.top - hold) / pinH, 0, 1) };
+      if (y < s.start + hold) return { i, p: clamp((y - s.start) / hold, 0, 1), b: 0 };
+      return { i, p: 1, b: clamp((y - s.start - hold) / pinH, 0, 1) };
     }
   }
   return { i: 0, p: 0, b: 0 };
@@ -354,56 +409,88 @@ async function main() {
     return;
   }
   const { camera, S } = v;
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); root.classList.remove('live'); root.classList.add('still'); });
+  // Phones take the graphics away from a page you've left, and usually give them back when you return
+  // (three.js then builds everything again). Until they do, the still of the app stands in; only if
+  // they never do does the page turn into its version with pictures.
+  let lost = false, waited = 0;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; waited = 0; root.classList.remove('live'); });
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (root.classList.contains('still')) return;
+    lost = false; dirty = true; watch.reset();
+    requestAnimationFrame(() => root.classList.add('live'));
+  });
 
-  // ---- Size: sharp but quick. The pixel ratio steps down if frames run slow.
-  let dpr = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2);
-  const minDpr = Math.min(1, dpr);
+  // ---- Size: sharp but quick.
+  const sharpest = Math.min(devicePixelRatio || 1, mobile && !iOS ? 1.6 : 2);
+  let dpr = sharpest;
   let width = 1, height = 1;
   function resize() {
     width = canvas.clientWidth || innerWidth;
     height = canvas.clientHeight || innerHeight;
     v.resize(width, height, dpr);
+    dirty = true;
+    relayout();
+  }
+  // Lay out again when anything that matters changes: the window, the words' own size (a font arriving,
+  // larger text). Turning a phone keeps you at the same moment of the story.
+  let lastWidth = root.clientWidth, here = null;
+  function relayout() {
+    const turned = root.clientWidth !== lastWidth && here;
+    lastWidth = root.clientWidth;
     measure();
+    if (turned) {
+      const s = layout[here.i], hold = Math.max(s.height - pinH, 1);
+      scrollTo({ top: s.start + here.p * hold + here.b * pinH, behavior: 'instant' });
+      eased = scrollY;
+    }
+    slide(scrollY);
     dirty = true;
   }
+  let eased = scrollY;
   new ResizeObserver(resize).observe(canvas);
-  addEventListener('resize', measure);
-  addEventListener('load', measure);
+  const words = new ResizeObserver(relayout);
+  parts.forEach(({ copy }) => words.observe(copy));
+  addEventListener('resize', relayout);
+  addEventListener('load', relayout);
 
   // ---- Shots. Each says where the camera is, what it looks at, its field of view, and where on
   // screen what it looks at sits (ox, oy: -1…1), so the flower stays clear of the words: to their
-  // right on a wide screen, above them on a tall one.
+  // right on a wide screen, above them on a tall one, where scene j's bloom is sized to fill the room
+  // its words leave (`size`: how much of the world, from `y` up and down, has to fit there).
   const flowerAt = new V3(1.2, 0.1, 0);
-  function orbit(target, dist, yaw, pitch, fov, o = {}) {
-    const L = shape();
-    const d = dist * (o.closeUp ? Math.sqrt(L.k) : L.k);
-    if (L.portrait && o.lift) target = target.clone().add(new V3(0, o.lift, 0));
+  function roomFor(j, extra = 0) {
+    const s = layout[j], top = s.top + extra;
+    const h = Math.max(s.bottom - top, 130);
+    return { h, oy: 1 - (2 * top + h) / height };
+  }
+  function orbit(j, target, dist, yaw, pitch, fov, o = {}) {
+    let d = dist, oy = 0, ox = tall ? 0 : (o.ox ?? 0.3);
+    if (tall) {
+      const R = roomFor(j);
+      fov += 4; oy = R.oy;
+      target = new V3(1.2, o.y ?? 0.66, 0);
+      d = (o.size ?? 2.7) * height / (2 * Math.tan(fov * Math.PI / 360) * Math.min(R.h, width * (o.wide ?? 0.8)));
+    } else if (height < 520) {                       // a phone on its side: closer, and higher up the stem
+      target = target.clone().add(new V3(0, 0.42, 0));
+      d *= 0.78;
+      ox = 0.45;
+    }
     const pos = new V3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(d).add(target);
     if (!still) pos.add(new V3(0.2 * Math.sin(S.time * 0.11), 0.08 * Math.sin(S.time * 0.15), 0).multiplyScalar(d / 7.4));
     return {
-      pos, look: target.clone(), fov: fov + (L.portrait ? (o.closeUp ? 6 : 4) : 0),
-      ox: L.portrait ? 0 : (o.ox ?? 0.3), oy: L.portrait ? (o.oy ?? 0.3) : 0,
+      pos, look: target.clone(), fov, ox, oy,
       near: o.near ?? 0.1, scrim: o.scrim ?? 0.55,
     };
-  }
-  function shape() {
-    const aspect = width / height;
-    const portrait = aspect < 1 || width <= 760;
-    // On a tall screen the camera backs off, but not so far that the words shrink below a pixel
-    // and lose their glow: the dragons may swing past the edges.
-    return { aspect, portrait, k: portrait ? clamp(0.82 / aspect, 1, 2) : 1 };
   }
   // The close-up: a point on the bloom's near side, so its rows of words fill the view.
   // From just above the near rim, looking down into the cup, its walls are rows of the title, big
   // enough to read. So many rows overlap there that the glow is turned down by half.
   function diveShot() {
-    const L = shape();
     const bc = v.bloomWorld;
     const pos = new V3(-0.2, 0.57, 1.7).add(bc), look = new V3(-0.15, 0.27, 0.3).add(bc);
-    if (L.portrait) pos.add(new V3(0, 0.15, 0.45));
+    if (tall) pos.add(new V3(0, 0.15, 0.45));
     if (!still) pos.add(new V3(0.05 * Math.sin(S.time * 0.21), 0.03 * Math.sin(S.time * 0.17), 0));
-    return { pos, look, fov: L.portrait ? 38 : 30, ox: L.portrait ? 0 : 0.3, oy: L.portrait ? 0.2 : 0, near: 0.03, scrim: 0.86, exposure: 0.5 };
+    return { pos, look, fov: tall ? 38 : 30, ox: tall ? 0 : height < 520 ? 0.5 : width < 1240 ? 0.42 : 0.3, oy: tall ? roomFor(1).oy * 0.8 : 0, near: 0.03, scrim: 0.86, exposure: 0.5 };
   }
   // The ride (BloomScene's ride camera): beside the dragon's head, level with it, always facing the
   // bloom, zoomed so the bloom keeps one size, and springing after the dragon so it never jerks.
@@ -418,8 +505,8 @@ async function main() {
     const out = new V3(head.x - bc.x, 0, head.z - bc.z);
     const reach = out.length();
     if (reach > 1e-3) out.divideScalar(reach); else out.set(0, 0, 1);
-    const L = shape();
-    const size = L.portrait ? 0.95 : 0.66;            // the bloom's share of the view's height
+    const R = tall ? roomFor(SCENE.ride, 44) : null;   // below the title
+    const size = tall ? clamp(Math.min(R.h * 1.08, width * 0.9) / height, 0.2, 0.7) : 0.66;   // the bloom's share of the view's height
     const rise = clamp((head.y - bc.y) * 0.5, -0.9, 0.7) + 0.08;
     const need = br / (size * Math.tan(66 * Math.PI / 360));
     const across = Math.max(reach, Math.sqrt(Math.max(need * need - rise * rise, 0)));
@@ -431,17 +518,17 @@ async function main() {
     ride.pos.addScaledVector(ride.vel, dt);
     const dist = Math.max(ride.pos.distanceTo(bc), 0.3);
     const want = 2 * Math.atan((br / dist) / size) * 180 / Math.PI;
-    ride.fov += (clamp(want, 40, 66) - ride.fov) * (still ? 1 : Math.min(dt * 3, 1));
-    return { pos: ride.pos.clone(), look: bc.clone(), fov: ride.fov, ox: L.portrait ? 0 : 0.3, oy: L.portrait ? 0.24 : 0, near: 0.03, scrim: 0.62 };
+    ride.fov += (clamp(want, tall ? 30 : 40, 66) - ride.fov) * (still ? 1 : Math.min(dt * 3, 1));
+    return { pos: ride.pos.clone(), look: bc.clone(), fov: ride.fov, ox: tall ? 0 : height < 520 ? 0.45 : 0.3, oy: tall ? R.oy : 0, near: 0.03, scrim: 0.62, exposure: tall ? 0.8 : 1 };
   }
   const SHOTS = [
-    () => orbit(flowerAt, 7.6, 0, 0.06, 36, { scrim: 0.55, lift: 0.7, oy: 0.44 }),              // grow
+    () => orbit(0, flowerAt, 7.6, 0, 0.06, 36, { scrim: 0.55, size: 2.25, y: 0.62 }),                                 // grow
     () => diveShot(),                                                                             // words
-    () => orbit(new V3(1.2, 0.25, 0), 6.4, -0.55, -0.16, 44, { scrim: 0.6 }),                    // dragons
-    () => orbit(new V3(1.2, 0.15, 0), 7.6, 0.14, 0.05, 36, { ox: 0.33, scrim: 0.68 }),           // lyrics
+    () => orbit(2, new V3(1.2, 0.25, 0), 6.4, -0.55, -0.16, 44, { scrim: 0.6, size: 3.3, wide: 0.92 }),   // dragons
+    () => orbit(3, new V3(1.2, 0.15, 0), 7.6, 0.14, 0.05, 36, { ox: 0.33, scrim: 0.68 }),        // lyrics
     (dt) => rideShot(dt),                                                                         // ride
-    () => orbit(new V3(1.2, -0.45, 0), 7.9, 0.42, 0.13, 40, { scrim: 0.6 }),                     // ending
-    () => orbit(new V3(1.2, 0.05, 0), 8.2, -0.25, 0.06, 36, { ox: 0.34, scrim: 0.78 }),          // next
+    () => orbit(5, new V3(1.2, -0.45, 0), 7.9, 0.42, 0.13, 40, { scrim: 0.6, y: 0, size: 4, wide: 0.95 }), // ending
+    () => orbit(6, new V3(1.2, 0.05, 0), 8.2, -0.25, 0.06, 36, { ox: 0.34, scrim: 0.78 }),       // next
   ];
   function blend(a, b, w) {
     if (w <= 0) return a;
@@ -462,16 +549,19 @@ async function main() {
     v.setExposure(sh.exposure ?? 1);
   }
 
-  // ---- Turning the flower by dragging it (sideways; vertical swipes still scroll).
+  // ---- Turning the flower by dragging it (sideways; vertical swipes still scroll). With a finger,
+  // from anywhere but a link or a question: on a phone the words take up half the screen.
   let drag = null, spinVel = 0;
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+  addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    const finger = e.pointerType === 'touch';
+    if (finger ? e.target.closest?.('a, button, summary') : e.target !== canvas) return;
     drag = { id: e.pointerId, x: e.clientX, t: e.timeStamp };
     spinVel = 0;
-    canvas.setPointerCapture(e.pointerId);
+    if (!finger) canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('dragging');
   });
-  canvas.addEventListener('pointermove', (e) => {
+  addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const turn = (e.clientX - drag.x) * (5.5 / Math.max(width, 400));
     const dts = Math.max((e.timeStamp - drag.t) / 1000, 1 / 240);
@@ -486,8 +576,8 @@ async function main() {
     drag = null;
     canvas.classList.remove('dragging');
   };
-  canvas.addEventListener('pointerup', release);
-  canvas.addEventListener('pointercancel', release);
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
 
   // ---- What happens, scene by scene.
   const BEAT_STRENGTH = [0.25, 0.25, 0.45, 1, 0.55, 0.6, 0.35];
@@ -586,18 +676,53 @@ async function main() {
   }
 
   // ---- Each frame.
-  let lastT = performance.now(), slow = 0, frames = 0, checkAt = performance.now() + 2500;
+  let lastT = performance.now();
   let dirty = true;
+  // Too slow for this many pixels? Draw fewer, until it's smooth. If fewer pixels don't make it faster,
+  // something else is holding it back (an iPhone saving power draws 30 a second): go back to sharp.
+  const watch = {
+    since: 0, frames: 0, before: 0, from: sharpest, slow: 0, done: false,
+    reset() { this.since = performance.now() + 700; this.frames = 0; },
+    frame(now) {
+      if (this.done || still || document.hidden) return this.reset();
+      if (now < this.since) return;
+      if (++this.frames < 20 && now - this.since < 1500) return;
+      if (now - this.since < 900) return;
+      const each = (now - this.since) / this.frames;
+      if (this.before && each > this.before * 0.92) { dpr = this.from; this.done = true; resize(); return; }
+      if (each < 1000 / 48) { this.before = 0; this.slow = 0; return this.reset(); }
+      if (!this.before && ++this.slow < 2) return this.reset();        // one stutter isn't a slow phone
+      if (dpr <= 0.76) { this.done = true; return; }
+      this.before = each; this.from = dpr;
+      dpr = Math.max(0.75, dpr * (each > 45 ? 0.6 : 0.78));
+      resize();
+      this.reset();
+    },
+  };
+  watch.reset();
+  document.addEventListener('visibilitychange', () => watch.reset());
   function frame(now) {
+    if (root.classList.contains('still')) return;
     requestAnimationFrame(frame);
+    if (lost) {
+      waited += clamp((now - lastT) / 1000, 0, 0.1);
+      lastT = now;
+      if (waited > 6) {
+        root.classList.add('still');                    // shorter scenes: stay at the same one
+        if (here && here.i + here.b > 0.5) sections[Math.round(here.i + here.b)].scrollIntoView();
+      }
+      return;
+    }
+    watch.frame(now);
     tick(now);
   }
-  let eased = scrollY;
   function tick(now, forced) {
     const dt = forced ?? clamp((now - lastT) / 1000, 0, 0.1);
     lastT = now;
     // The camera follows the scroll a touch behind it, so a notched wheel still glides.
     eased = still || Math.abs(scrollY - eased) < 0.5 ? scrollY : eased + (scrollY - eased) * Math.min(dt * 9, 1);
+    slide(scrollY);
+    here = where(scrollY);
     let at = where(eased);
     if (still) at = at.b > 0.5 ? { i: at.i + 1, p: 0, b: 0 } : { i: at.i, p: at.p, b: 0 };
     // A jump (the End key, a scrollbar drag) sweeps the camera through the scenes in between: it
@@ -610,7 +735,8 @@ async function main() {
     }
     if (still) {
       // Nothing moves, so draw only when something changed.
-      const key = `${at.i}:${Math.round(at.p * 24)}:${width}x${height}:${S.yawExtra.toFixed(3)}`;
+      const key = `${at.i}:${Math.round(at.p * 24)}:${width}x${height}:${laidOut}:${S.yawExtra.toFixed(3)}`;
+      shade(at, 0.7);
       if (!dirty && key === shownKey) return;
       shownKey = key;
     }
@@ -620,21 +746,21 @@ async function main() {
     const b = at.b > 0 && at.i + 1 < SHOTS.length ? SHOTS[at.i + 1](dt) : null;
     const sh = b ? blend(a, b, ease(at.b)) : a;
     place(sh);
-    root.style.setProperty('--scrim', sh.scrim.toFixed(3));
+    shade(at, sh.scrim);
     v.render();
-
-    // Too slow for this many pixels? Step the pixel ratio down (never below 1).
-    if (!still && dt < 0.07) {
-      frames++;
-      if (dt > 1 / 45) slow++;
-      if (now > checkAt) {
-        if (frames > 30 && slow / frames > 0.35 && dpr > minDpr) {
-          dpr = Math.max(minDpr, dpr - 0.25);
-          resize();
-        }
-        frames = 0; slow = 0; checkAt = now + 2000;
-      }
-    }
+  }
+  // The dark behind the words: at their side, or on a tall screen from just above them down, following
+  // the last scene's words up over the flower as they scroll.
+  let shaded = '';
+  function shade(at, dark) {
+    const topOf = (j) => (j === layout.length - 1 ? Math.max(layout[j].bottom - Math.max(eased - layout[j].start, 0), 0) : layout[j].bottom);
+    const top = !tall ? 0 : at.b > 0 && at.i + 1 < layout.length ? mix(topOf(at.i), topOf(at.i + 1), ease(at.b)) : topOf(at.i);
+    const look = `${top.toFixed(0)}|${(tall ? 0.72 + 0.28 * dark : dark).toFixed(3)}`;
+    if (look === shaded) return;
+    shaded = look;
+    const [y, o] = look.split('|');
+    scrimEl.style.transform = tall ? `translateY(${y}px)` : '';
+    root.style.setProperty('--scrim', o);
   }
 
   motionQuery.addEventListener?.('change', (e) => {
@@ -663,8 +789,8 @@ async function main() {
   // For checking the page by hand: ?debug exposes the scene and a way to advance it frame by frame.
   if (new URLSearchParams(location.search).has('debug')) {
     window.vesper = {
-      v, where, SHOTS, SCENE, lyric,
-      // Line k of the made-up song (album a), t seconds in, as it would be drawn then.
+      v, where, SHOTS, SCENE, lyric, watch,
+      get layout() { return { tall, pinH, dpr, width, height, parts: layout }; },
       // The lyric t seconds into the made-up song (album a), as it would be drawn then.
       sing(t, a = 0) { lyric.pinned = true; if (lyric.album !== a) lyric.setAlbum(a); lyric.show(t, 0.5); },
       unpin() { lyric.pinned = false; lyric.stop(); },
