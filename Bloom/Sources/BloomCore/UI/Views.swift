@@ -509,6 +509,8 @@ public enum LyricRing {
         let letters: [SungLetter]
         let fs: Double
         let italic: Bool
+        /// Each letter resolved at its size, once a frame, for every layer.
+        let glyphs: [GraphicsContext.ResolvedText]
         let widths: [Double]
         let parts: [Range<Int>]
     }
@@ -525,9 +527,10 @@ public enum LyricRing {
                     in g: GraphicsContext) -> Laid? {
         guard !letters.isEmpty else { return nil }
         let topCap = L * 0.56, bottomCap = L * 0.4            // the most of the oval one part may use
+        var glyphs: [GraphicsContext.ResolvedText] = []
         func measure(_ fs: Double) -> [Double] {
-            letters.map { Double(g.resolve(letter($0, size: fs, italic: italic))
-                .measure(in: CGSize(width: 1e4, height: 1e4)).width) + fs * 0.035 }
+            glyphs = letters.map { g.resolve(letter($0, size: fs, italic: italic)) }
+            return glyphs.map { Double($0.measure(in: CGSize(width: 1e4, height: 1e4)).width) + fs * 0.035 }
         }
         var fs = base
         var widths = measure(fs)
@@ -544,7 +547,7 @@ public enum LyricRing {
         let spans = parts.map { r in r.map { widths[$0] }.reduce(0, +) }
         let fit = min(topCap / max(spans[0], 1), spans.count > 1 ? bottomCap / max(spans[1], 1) : 1, 1)
         if fit < 1 { fs *= fit; widths = measure(fs) }
-        return Laid(letters: letters, fs: fs, italic: italic, widths: widths, parts: parts)
+        return Laid(letters: letters, fs: fs, italic: italic, glyphs: glyphs, widths: widths, parts: parts)
     }
 
     public static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], time t: Double,
@@ -564,16 +567,17 @@ public enum LyricRing {
         let glow = LyricLook.colours(palette)
 
         for st in LyricStage.stages(at: t, in: lines) {
+            let alpha = st.enter * (1 - st.exit) * show
+            guard alpha > 0.003 else { continue }              // slid away (its letters fall in the flat view)
             let line = lines[st.index]
             let voices = LyricLook.letters(for: line)
             let main = lay(voices.main, size: base, italic: false, length: oval.length, in: g)
             // The second voice runs round a smaller oval inside, smaller and in italics.
             let gap = secondInset * (main?.fs ?? base)
-            let inner = Oval(c: c, rx: rx - gap, up: up - gap, down: down - gap)
-            let second = lay(voices.backing, size: base * LyricLineView.second, italic: true, length: inner.length, in: g)
+            let inner = voices.backing.isEmpty ? nil : Oval(c: c, rx: rx - gap, up: up - gap, down: down - gap)
+            let second = inner.flatMap { lay(voices.backing, size: base * LyricLineView.second, italic: true, length: $0.length, in: g) }
             guard main != nil || second != nil else { continue }
 
-            let alpha = st.enter * (1 - st.exit) * show
             let slide = ((1 - st.enter) * 0.32 - st.exit * 0.26) * (rx + up) / 2     // in from the left, out to the right
             let blur = (1 - st.enter) * 4 + st.exit * 5
             let spread = LyricStage.leaveSpread(line)
@@ -590,7 +594,7 @@ public enum LyricRing {
                     let ring = Ring(time: t, exitAt: st.exitAt, spread: spread, pulse: pulse, scale: sc,
                                     slide: slide, pass: pass == .shade ? .letters : pass)
                     if let main { ring.draw(main, on: oval, outside: true, glow: glow.main.color, in: l) }
-                    if let second { ring.draw(second, on: inner, outside: false, glow: glow.second.color, in: l) }
+                    if let second, let inner { ring.draw(second, on: inner, outside: false, glow: glow.second.color, in: l) }
                 }
             }
         }
@@ -624,7 +628,7 @@ public enum LyricRing {
                     guard rise > 0.002 else { continue }
                     if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
                     let em = v.fs * v.letters[i].size
-                    let glyph = l.resolve(LyricRing.letter(v.letters[i], size: v.fs, italic: v.italic))
+                    let glyph = v.glyphs[i]
                     let (at, ang) = oval.place(mid, inside: !top)
                     var cx = l
                     cx.opacity = rise
@@ -672,7 +676,8 @@ public struct LyricsView: View {
     public init(model: NowPlayingModel, scale: CGFloat) { self.model = model; self.scale = scale }
 
     public var body: some View {
-        TimelineView(.animation) { ctx in
+        // Hidden while riding a dragon (the ring shows the words then): no need to draw it every frame.
+        TimelineView(.animation(paused: model.riding)) { ctx in
             let t = model.position(at: ctx.date.timeIntervalSince1970) + 0.04
             let lines = model.shownLyrics
             ZStack(alignment: .leading) {
@@ -738,11 +743,19 @@ enum LyricStage {
         return said.max() ?? l.end ?? l.time + 3
     }
 
+    /// The latest line `j` (not the last) can still be falling away, whatever its words: its letters
+    /// start to fall at the latest just before the next line comes in.
+    static func latestGone(_ lines: [LyricLine], _ j: Int) -> Double {
+        max(lines[j + 1].time - lead - 0.15, lines[j].time + 0.3) + 0.3 + leave
+    }
+
     static func stages(at t: Double, in lines: [LyricLine]) -> [Stage] {
         guard let i = LRC.index(at: t + lead, in: lines) else { return [] }
         var out: [Stage] = []
-        // A line still falling away can be two lines back when lines are short.
-        for j in [i - 2, i - 1, i] where j >= 0 {
+        // Back from the line coming in, past every line still falling away: with quick lines there can
+        // be several. `latestGone` only grows down the lines, so once one is surely gone, all before are.
+        for j in stride(from: i, through: 0, by: -1) {
+            if j < i, t >= latestGone(lines, j) { break }
             let l = lines[j]
             let enterAt = l.time - lead
             let enter = smooth((t - enterAt) / fade)
@@ -753,7 +766,7 @@ enum LyricStage {
                 out.append(Stage(index: j, enter: enter, exit: exit, enterAt: enterAt, exitAt: exitAt))
             }
         }
-        return out
+        return out.reversed()
     }
 }
 
@@ -771,7 +784,6 @@ struct LyricLineView: View {
     /// The beat's glow, 0 … 1.
     let pulse: Double
 
-    private static let matte = ImagePaint(image: Image(nsImage: Grain.image), scale: 0.5)
     /// The second voice against the main one.
     static let second = 0.56
 
@@ -788,23 +800,16 @@ struct LyricLineView: View {
         }
     }
 
-    /// One voice in three layers laid out alike (see `SungTextRenderer.Pass`). Only the letters have
-    /// the grain: drawn with it, the shadow and the glow draw the whole line (it loses "shadow only").
+    /// One voice: one text, laid out once, drawn by `SungTextRenderer` in its three layers. It is
+    /// filled plain white; the renderer gives the letters their grain.
     private func voice(_ letters: [SungLetter], size: CGFloat, italic: Bool, glow: Color) -> some View {
-        let text = Self.text(letters, size: size, italic: italic)
-        func layer(_ pass: SungTextRenderer.Pass) -> some View {
-            text.foregroundStyle(pass == .letters ? AnyShapeStyle(Self.matte) : AnyShapeStyle(Color.white))
-                .lineSpacing(size * 0.1)
-                .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
-                                               pulse: pulse, scale: scale, pass: pass))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        return ZStack(alignment: .topLeading) {
-            layer(.shade)
-            layer(.glow)
-            layer(.letters)
-        }
-        .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
+        Self.text(letters, size: size, italic: italic)
+            .foregroundStyle(.white)
+            .lineSpacing(size * 0.1)
+            .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
+                                           pulse: pulse, scale: scale))
+            .fixedSize(horizontal: false, vertical: true)
+            .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
     }
 
     /// The letters as one Text, each tagged with when it is sung and set as big as its word is loud.
@@ -834,13 +839,33 @@ struct SungTextRenderer: TextRenderer {
     /// on any background), the glow of those being sung, and the letters themselves, once. So the
     /// shadow never dims the glow, and the glow never tints or thickens the letters.
     enum Pass { case shade, glow, letters }
-    var pass: Pass = .letters
+
+    /// The letters' matte paper grain.
+    static let grain = GraphicsContext.Shading.tiledImage(Image(nsImage: Grain.image), scale: 0.5)
+
+    /// Room round the text for the shadow, the glow and letters rising in and falling away.
+    var displayPadding: EdgeInsets {
+        let p = 40 * scale
+        return EdgeInsets(top: p, leading: p, bottom: p + LyricLook.fall * scale, trailing: p)
+    }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
-        guard pass == .shade else { return letters(layout, in: ctx, pass: pass) }
-        var c = ctx
-        c.addFilter(.shadow(color: .black.opacity(0.55), radius: 16 * scale, options: .shadowOnly))
-        c.drawLayer { l in letters(layout, in: l, pass: .letters) }
+        // The text is filled plain white: drawn with the grain fill, "shadow only" draws every letter.
+        var shade = ctx
+        shade.addFilter(.shadow(color: .black.opacity(0.55), radius: 16 * scale, options: .shadowOnly))
+        shade.drawLayer { l in letters(layout, in: l, pass: .letters) }
+        letters(layout, in: ctx, pass: .glow)
+        // The letters, then the grain laid over exactly them.
+        let area = layout.reduce(CGRect.null) { $0.union($1.typographicBounds.rect) }
+        guard !area.isNull else { return }
+        let pad = displayPadding
+        ctx.drawLayer { l in
+            letters(layout, in: l, pass: .letters)
+            l.blendMode = .sourceIn
+            l.fill(Path(CGRect(x: area.minX - pad.leading, y: area.minY - pad.top,
+                               width: area.width + pad.leading + pad.trailing,
+                               height: area.height + pad.top + pad.bottom)), with: Self.grain)
+        }
     }
 
     private func letters(_ layout: Text.Layout, in ctx: GraphicsContext, pass: Pass) {

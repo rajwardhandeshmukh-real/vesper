@@ -103,7 +103,7 @@ public enum Voices {
     /// (or one sung at the same moment) into the line before it. Takes timed lines (`LRC.timed`).
     public static func split(_ lines: [LyricLine]) -> [LyricLine] {
         var out: [LyricLine] = []
-        for raw in lines {
+        for (n, raw) in lines.enumerated() {
             let l = splitLine(raw)
             if let p = out.last {
                 let k = out.count - 1
@@ -113,7 +113,11 @@ public enum Voices {
                     out[k] = joined(l, adding: p.backing)
                     continue
                 }
-                let answers = l.words.isEmpty && l.time - LyricStage.saidEnd(p) <= attachWithin
+                // A line all in brackets stamped with the line after it is sung with that one (which
+                // takes it in, above), not as an answer to the line before.
+                let withNext = l.words.isEmpty && n + 1 < lines.count && lines[n + 1].time - l.time <= together
+                    && !splitLine(lines[n + 1]).words.isEmpty
+                let answers = l.words.isEmpty && !withNext && l.time - LyricStage.saidEnd(p) <= attachWithin
                     && p.backing.count + l.backing.count <= mostBacking
                 if !p.words.isEmpty, atOnce || answers {
                     out[k] = joined(p, adding: l.words + l.backing, end: l.end)

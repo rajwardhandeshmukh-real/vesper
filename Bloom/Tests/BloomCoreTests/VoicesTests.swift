@@ -81,6 +81,21 @@ import Foundation
         #expect(texts(out[1].words) == ["Here", "we", "go"])
     }
 
+    @Test func aBracketLineStampedWithTheNextGoesUnderTheNext() {
+        // Written first but sung with the line after it, not as an answer to the line before.
+        let out = Voices.split(timed("""
+        [00:10.00]walk along the shore
+        [00:12.00](oh oh)
+        [00:12.10]talk about the night
+        [00:30.00]Later
+        """))
+        #expect(out.count == 3)
+        #expect(texts(out[0].words) == ["walk", "along", "the", "shore"])
+        #expect(out[0].backing.isEmpty)
+        #expect(texts(out[1].words) == ["talk", "about", "the", "night"])
+        #expect(texts(out[1].backing) == ["oh", "oh"])
+    }
+
     @Test func linesSungTogetherOverlap() {
         let raw = timed("""
         [00:10.00]We were young and wild
@@ -252,6 +267,17 @@ import Foundation
         let gone = LyricStage.exitAt(lines, 0) + LyricStage.leaveSpread(lines[0]) + LyricStage.leave
         #expect(gone > lines[2].time - LyricStage.lead)
         #expect(LyricStage.stages(at: gone - 0.02, in: lines).contains { $0.index == 0 })
+    }
+
+    @Test func aFallingLineIsKeptOnVeryQuickLines() {
+        // Lines under half a second apart: a line can still be falling when three more are up.
+        let lines = Voices.prepare(timed("[00:10.00]one two\n[00:10.50]three four\n[00:10.90]five six\n[00:11.30]seven eight\n[00:20.00]Later"))
+        for j in 0..<4 {
+            let gone = LyricStage.gone(lines, j)
+            for t in stride(from: lines[j].time, to: gone - 0.01, by: 0.02) {
+                #expect(LyricStage.stages(at: t, in: lines).contains { $0.index == j }, "line \(j) missing at \(t)")
+            }
+        }
     }
 
     @Test func dotsWaitForTheLettersToFall() throws {
