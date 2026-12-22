@@ -3,8 +3,8 @@ import AppKit
 import simd
 
 /// A flower written in the song title. Every petal, sepal, leaf and the stem is covered in tiny
-/// rows of the title's words that follow the petal's outline, each word on its own small tile with
-/// see-through gaps between words and rows, so the flower reads as a hollow, glowing shape.
+/// rows of the title's words that follow its outline, with see-through gaps between words and rows, so
+/// the flower reads as a hollow, glowing shape. (The stem and its leaves are in FlowerStem.swift.)
 /// Petals can fall one at a time and regrow all together.
 public final class FlowerNode: SCNNode {
     final class Petal {
@@ -25,6 +25,8 @@ public final class FlowerNode: SCNNode {
     /// The stem's tube: the same words, drawn from outside only.
     let stemWords: SCNMaterial
     public var kind: FlowerKind { plan.kind }
+    /// The line the stem follows, from the bloom to the ground.
+    var stemLine: StemLine?
 
     private var open: Float = 0     // 0 closed bud … 1 fully open
     private var regrow: Float = 1   // after all petals have fallen: 0 … 1 as the new set grows
@@ -39,8 +41,9 @@ public final class FlowerNode: SCNNode {
         self.plan = FlowerPlan.make(genome)
         self.words = WordTexture.glowMaterial(image)
         self.stemWords = WordTexture.glowMaterial(image, solid: true)
+        stemWords.setValue(NSNumber(value: Float(1)), forKey: "tube")
         super.init()
-        headPivot.simdEulerAngles = SIMD3(plan.headTilt, 0, 0)
+        headPivot.simdOrientation = Self.headTurn(plan)
         addChildNode(headPivot)
         headPivot.addChildNode(spinNode)
         buildPetals()
@@ -233,115 +236,6 @@ public final class FlowerNode: SCNNode {
         spinNode.addChildNode(SCNNode(geometry: mb.geometry(words)))
     }
 
-    // MARK: Sepals, stem and leaves
-
-    private var leafColor: SIMD3<Float> { SIMD3(0.22, 0.85, 0.5) }
-
-    private func buildSepals() {
-        var mb = MeshBuilder()
-        var rng = SplitMix64(seed: genome.seed ^ 0x5E9A)
-        let leaf = leafColor
-        for i in 0..<plan.sepalCount {
-            let sp = PetalSpec(baseRadius: 0.04, length: rng.range(0.26, 0.34), spread: 0.32, q: 1.1, p: 0.8,
-                               tilt: 2.0, curl: 0.5, cup: 0.6)
-            var one = MeshBuilder()
-            Self.addSurface(&one, sp, rows: 10, cols: 10, uOffset: rng.range(0, 1), vOffset: rng.range(0, 1)) { s, _ in
-                lin(leaf * (0.5 + 0.6 * s))
-            }
-            // Place it round the head by rotating its vertices.
-            let az = Float(i) / Float(plan.sepalCount) * 2 * .pi + 0.4
-            let rot = simd_quatf(angle: az, axis: SIMD3(0, 1, 0))
-            let offset = SIMD3<Float>(sin(az) * 0.04, -0.03, cos(az) * 0.04)
-            mb.append(one, transform: { rot.act($0) + offset }, rotate: { rot.act($0) })
-        }
-        headPivot.addChildNode(SCNNode(geometry: mb.geometry(words)))
-    }
-
-    /// A slender stem with a gentle S-curve, tapering up to a small swelling (the hip) under the sepals,
-    /// leaves on short stalks spiralling round it, and a few thorns on roses and camellias.
-    /// Mint green and written in the title like everything else.
-    private func buildStem() {
-        var rng = SplitMix64(seed: genome.seed ^ 0x57E4)
-        let bend = plan.stemBend
-        let mint = SIMD3<Float>(0.3, 0.95, 0.64)
-        let n = 56
-        let sway = rng.range(-0.06, 0.06)
-        let path: [SIMD3<Float>] = (0...n).map { i in
-            let t = Float(i) / Float(n)                                // 0 under the bloom … 1 at the bottom
-            let x = bend * 0.5 * t * t + (0.06 + sway) * sin(t * 2.6) * t
-            let z = -0.03 - 0.16 * t + 0.045 * sin(t * 3.4)
-            return SIMD3(x, -0.05 - t * 3.25, z)
-        }
-        func radius(_ t: Float) -> Float {
-            0.015 + 0.011 * t + 0.03 * exp(-pow(t / 0.022, 2))       // thin, thicker low down, a hip on top
-        }
-        var mb = MeshBuilder()
-        let k = Self.k
-        mb.tube(path: path, sides: 14, radius: radius,
-                color: { t in lin(mint * (0.62 - 0.18 * t) * (t < 0.03 ? 1.25 : 1)) },
-                alongScale: k, aroundRepeat: 0.16 / (Self.lineHeight * Float(WordTexture.rows)))
-
-        // Thorns: short hooked spikes pointing down and out.
-        if plan.kind == .rose || plan.kind == .camellia {
-            for _ in 0..<7 {
-                let t = rng.range(0.1, 0.92)
-                let i = min(Int(t * Float(n)), n - 1)
-                let at = path[i]
-                let az = rng.range(0, 2 * .pi)
-                let out = SIMD3<Float>(sin(az), 0, cos(az))
-                let r0 = radius(t)
-                let spike: [SIMD3<Float>] = (0...6).map { j in
-                    let u = Float(j) / 6
-                    return at + out * (r0 * 0.6 + 0.05 * u) + SIMD3(0, 0.012 - 0.03 * u * u, 0)
-                }
-                mb.tube(path: spike, sides: 6, radius: { 0.009 * pow(1 - $0, 1.4) + 0.0008 },
-                        color: { u in lin(mixc(mint * 0.6, SIMD3(0.95, 0.45, 0.4), u)) },
-                        alongScale: k * 0.5, aroundRepeat: 0.05)
-            }
-        }
-
-        // Leaves on short stalks, spiralling round the stem (each one turned ~137° from the last).
-        let leaf = leafColor
-        var az = rng.range(0, 2 * .pi)
-        var leafNodes: [SCNNode] = []
-        for i in 0..<plan.leafCount {
-            let t = 0.24 + 0.17 * Float(i) + rng.range(-0.03, 0.03)
-            let at = path[min(Int(t * Float(n)), n)]
-            let dir = simd_normalize(SIMD3<Float>(sin(az), 0.42, cos(az)))
-            let stalkEnd = at + dir * 0.13
-            let stalk: [SIMD3<Float>] = (0...8).map { j in
-                let u = Float(j) / 8
-                return at + (stalkEnd - at) * u + SIMD3(0, 0.025 * sin(u * .pi), 0)
-            }
-            mb.tube(path: stalk, sides: 8, radius: { 0.009 - 0.003 * $0 },
-                    color: { _ in lin(mint * 0.55) }, alongScale: k, aroundRepeat: 0.06)
-            // A rose has compound leaves: a big leaflet at the end and a pair beside it.
-            let leaflets: [(Float, Float, Float)] = plan.kind == .rose
-                ? [(0, 1, 0), (-0.75, 0.62, 0.55), (0.75, 0.62, 0.55)]
-                : [(0, 1, 0)]
-            for (turn, scale, back) in leaflets {
-                let sp = PetalSpec(length: (0.66 - 0.06 * Float(i)) * scale, spread: 0.48, q: 1.5, p: 0.72,
-                                   ruffle: 0.018, ruffleFreq: 70, tilt: 1.12 + 0.1 * abs(turn), curl: 0.38, cup: 0.42)
-                var lm = MeshBuilder()
-                Self.addSurface(&lm, sp, rows: 22, cols: 18, uOffset: rng.range(0, 1), vOffset: rng.range(0, 1)) { s, a in
-                    let mid = 1 - smoothstep(0.025, 0.08, abs(a))                      // midrib
-                    let side = 1 - smoothstep(0.0, 0.09, abs(simd_fract(s * 7 - abs(a) * 2.4) - 0.5) * 2 - 0.82)
-                    let vein = max(mid, side * 0.55 * smoothstep(0.1, 0.25, s))
-                    var c = mixc(leaf * (0.4 + 0.6 * s), leaf * 1.5, vein * 0.65)
-                    c = mixc(c, leaf * 1.6, smoothstep(0.9, 1.0, s) * 0.6)              // bright edge
-                    return lin(c)
-                }
-                let node = SCNNode(geometry: lm.geometry(words))
-                node.simdPosition = turn == 0 ? stalkEnd : at + (stalkEnd - at) * (1 - back * 0.6)
-                node.simdEulerAngles = SIMD3(0, az + turn, rng.range(-0.15, 0.15))
-                leafNodes.append(node)
-            }
-            az += 2.4
-        }
-        addChildNode(SCNNode(geometry: mb.geometry(stemWords)))
-        leafNodes.forEach { addChildNode($0) }
-    }
-
     // MARK: Shape, for the dragons and the launch animation
 
     /// How far the flower reaches from its own vertical axis at each height (flower-local units).
@@ -358,13 +252,15 @@ public final class FlowerNode: SCNNode {
         }
     }
     private(set) var profile = Profile()
+    /// The same for the bloom alone, without the stem and its leaves.
+    private var bloomProfile = Profile()
     /// The bloom as stacked rings (flower-local height and how far the petals reach there, round the
-    /// flower's axis), from every vertex of the open flower: everything above the top of the stem.
+    /// flower's axis), from every vertex of the open bloom down to a little below its base.
     private(set) lazy var bloomRings: [(y: Float, r: Float)] = {
         let span = Profile.maxY - Profile.minY
         let rings = profile.radius.indices.compactMap { b -> (y: Float, r: Float)? in
             let y = Profile.minY + span * Float(b) / Float(Profile.bins - 1)
-            return y > -0.55 && profile.radius[b] > 0.02 ? (y, profile.radius[b]) : nil
+            return y > -0.55 && bloomProfile.radius[b] > 0.02 ? (y, bloomProfile.radius[b]) : nil
         }
         return rings.isEmpty ? [(0, 0.5)] : rings
     }()
@@ -380,10 +276,11 @@ public final class FlowerNode: SCNNode {
 
     /// Read back every vertex of the open flower once, after it is built.
     private func measure() {
-        var prof = Profile()
+        var prof = Profile(), bloom = Profile()
         var all: [(SIMD3<Float>, SIMD3<Float>)] = []
         var top: Float = -10
-        func visit(_ node: SCNNode) {
+        func visit(_ node: SCNNode, _ inBloom: Bool) {
+            let inBloom = inBloom || node === headPivot
             if let g = node.geometry,
                let vs = g.sources(for: .vertex).first, let cs = g.sources(for: .color).first {
                 let m = node.simdConvertTransform(matrix_identity_float4x4, to: self)
@@ -399,7 +296,9 @@ public final class FlowerNode: SCNNode {
                             let p = SIMD3(w.x, w.y, w.z)
                             let b = Profile.bin(p.y)
                             if b >= 0 && b < Profile.bins {
-                                prof.radius[b] = max(prof.radius[b], simd_length(SIMD2(p.x, p.z)))
+                                let r = simd_length(SIMD2(p.x, p.z))
+                                prof.radius[b] = max(prof.radius[b], r)
+                                if inBloom { bloom.radius[b] = max(bloom.radius[b], r) }
                             }
                             top = max(top, p.y)
                             if i % 3 == 0 {
@@ -413,11 +312,12 @@ public final class FlowerNode: SCNNode {
                     }
                 }
             }
-            node.childNodes.forEach(visit)
+            node.childNodes.forEach { visit($0, inBloom) }
         }
-        visit(self)
+        visit(self, false)
         prof.top = top
         profile = prof
+        bloomProfile = bloom
         // An even pick of surface points, at most ~1400.
         var rng = SplitMix64(seed: genome.seed ^ 0xC10D)
         let keep = min(1100, all.count)

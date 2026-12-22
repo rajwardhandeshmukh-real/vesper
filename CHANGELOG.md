@@ -4,7 +4,7 @@ All notable changes to Vesper. Versions follow [semantic versioning](https://sem
 
 ## 1.1.1 — 2026-12-22
 
-Lyrics on time, and in every language.
+Lyrics on time, and in every language; and every flower stands on a stem of its own.
 
 - **Fixed: lyrics that came late.** Many songs have two timings: one tapped in by a person, one worked out
   by a program. Vesper always took the program's, which could be seconds late. It now compares every
@@ -19,6 +19,10 @@ Lyrics on time, and in every language.
   artists are named together, and when the title or album has a plus sign in it.
 - **Only what is sung is shown:** no songwriter credits, "[Chorus]" labels or translations between the lines.
 - **Words keep better time** in songs where only the lines are timed: they follow each song's own pace.
+- **New stems.** The stem now bends into the bloom instead of standing straight under it, is thicker and
+  brighter, and each kind of flower has its own: a rose has thorns and toothed leaves, a lily slim blades
+  all the way up, a lotus round pads, a cosmos leaves as fine as threads. All of it is still written in
+  the song's title.
 
 ## 1.1.0 — 2026-12-22
 

@@ -156,10 +156,12 @@ enum WordTexture {
         m.setValue(NSNumber(value: Float(0)), forKey: "wave")
         m.setValue(NSNumber(value: Float(-100)), forKey: "waveY")
         m.setValue(NSNumber(value: Float(1)), forKey: "fade")
+        m.setValue(NSNumber(value: Float(0)), forKey: "tube")
         // diffuse = texture × vertex colour; emission = the raw texture. Dividing recovers the colour.
         // pulse: extra glow on the beat (0 … 1).
         // wave/waveY: a band of light at world height waveY, sweeping up the scene after each beat.
         // fade: 1 drawn fully … 0 gone (node opacity has no effect on these, so fading goes through here).
+        // tube: 1 lights a tube from the viewer's upper left, so it looks round whichever way it is turned.
         // reveal: world height below which the surface is drawn. Each word tile appears on its own,
         //         a little after the front passes it, with a bright flash (the launch animation).
         m.shaderModifiers = [.fragment: """
@@ -172,6 +174,7 @@ enum WordTexture {
         float wave;
         float waveY;
         float fade;
+        float tube;
         #pragma body
         float4 d = _surface.diffuse;
         float a = d.a;
@@ -191,6 +194,10 @@ enum WordTexture {
         float dy = (wp.y - waveY) / 0.3;                     // squared by hand: Metal leaves a negative number to a power undefined
         float band = wave * exp(-dy * dy);
         float g = gain * (1.0 + pulse + band * 1.4);
+        if (tube > 0.0) {
+            float key = max(dot(normalize(_surface.normal), float3(-0.6, 0.45, 0.66)), 0.0);
+            g *= mix(1.0, 0.5 + 1.1 * key * key, tube);
+        }
         float3 col = tint * lum * g + mix(tint, float3(1.0), 0.6) * burn * hot * (1.0 + 1.6 * pulse + band) * a;
         col += mix(tint, float3(1.0), 0.45) * lum * (0.55 * pulse + 0.8 * band);   // the beat lifts the words towards white
         col += mix(normalize(tint + 0.001) * 1.7, float3(1.0), 0.55) * flash * 2.4 * a;
@@ -223,7 +230,7 @@ enum WordTexture {
     }
 
     /// The uniforms the glow shaders read.
-    static let uniformKeys = ["gain", "hot", "tintMul", "pulse", "reveal", "wave", "waveY", "fade"]
+    static let uniformKeys = ["gain", "hot", "tintMul", "pulse", "reveal", "wave", "waveY", "fade", "tube"]
 
     /// A copy that can be faded or lit on its own (it shares the texture, so it costs next to nothing).
     static func independent(_ m: SCNMaterial) -> SCNMaterial {

@@ -48,10 +48,12 @@ public struct MeshBuilder {
 
     /// A tube along a path; `radius` and `color` get t ∈ 0…1 along the path. `shade`, if given, colours
     /// each vertex from t and the direction it faces (for a dark back and a pale belly).
-    /// Texture: x runs along the path (`alongScale` per scene unit), y wraps round once per `aroundRepeat`.
+    /// Texture: x runs along the path (`alongScale` per scene unit), y wraps round once per `aroundRepeat`;
+    /// `twist` moves the rows round the tube as they go along it.
     mutating func tube(path: [SIMD3<Float>], sides: Int = 10,
                        radius: (Float) -> Float, color: (Float) -> SIMD4<Float>,
                        alongScale: Float = 1, aroundRepeat: Float = 1, alongOffset: Float = 0,
+                       aroundOffset: Float = 0, twist: Float = 0,
                        shade: ((Float, SIMD3<Float>) -> SIMD4<Float>)? = nil) {
         guard path.count >= 2 else { return }
         let n = path.count
@@ -76,7 +78,7 @@ public struct MeshBuilder {
                 let th = Float(j) / Float(sides) * 2 * .pi
                 let dir = normal * cos(th) + binormal * sin(th)
                 vertex(path[i] + dir * r, dir, shade?(s, dir) ?? c,
-                       SIMD2(arc * alongScale + alongOffset, Float(j) / Float(sides) * aroundRepeat))
+                       SIMD2(arc * alongScale + alongOffset, Float(j) / Float(sides) * aroundRepeat + aroundOffset + arc * twist))
             }
         }
         let w = UInt32(sides + 1)

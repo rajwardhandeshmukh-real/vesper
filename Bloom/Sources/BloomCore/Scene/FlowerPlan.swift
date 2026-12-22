@@ -42,8 +42,6 @@ struct FlowerPlan {
     var petals: [PetalSpec]           // outermost first: that is the order they fall in
     var center: CenterKind
     var headTilt: Float
-    var sepalCount: Int
-    var leafCount: Int
     var stemBend: Float
 
     static func make(_ g: FlowerGenome) -> FlowerPlan {
@@ -156,8 +154,7 @@ struct FlowerPlan {
             center = .disc(radius: 0.15, dome: 0.35, green: false)
             headTilt = 0.8
         }
-        return FlowerPlan(kind: kind, petals: petals, center: center, headTilt: headTilt,
-                          sepalCount: 5, leafCount: 2 + Int((g.seed >> 7) % 3), stemBend: g.stemBend)
+        return FlowerPlan(kind: kind, petals: petals, center: center, headTilt: headTilt, stemBend: g.stemBend)
     }
 }
 

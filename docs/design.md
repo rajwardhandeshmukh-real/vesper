@@ -208,8 +208,20 @@ when chosen in System Settings.
   album's colour as it is sung; a second voice runs smaller, in italics, round an oval just inside the
   main one (on the flower side), rising in when it is about to be sung. Double-click, Esc, ⌘0 or
   zooming out climbs back out. ⌘R rides the next dragon.
-- **Stem:** a gently S-curved, tapering stem with a swelling under the bloom, leaves on short stalks in a
-  spiral; roses get compound three-leaflet leaves, and roses and camellias get hooked thorns.
+- **Stem** (`FlowerStem.swift`): each kind of flower stands on its own. The bloom leans the way the stem
+  curves, and the neck bends into it, widening into a small cup that holds the petals. Every stem is a
+  tube of word rows that close up with no seam and wind slowly round it, thicker towards the ground, with
+  a joint at each leaf; a blush of the petals' colour runs down from the bloom. A light from the viewer's
+  upper left (the `tube` uniform) keeps it round-looking whichever way the flower has turned. Leaves are
+  blades whose word rows run along the edge from stalk to tip and meet at a midrib that is itself one line
+  of the title, so the outline is always a clean line of words. They follow each other round by the golden
+  angle (pairs stand crosswise) and are rolled a little about the midrib, because the whole flower turns
+  once a minute and a flat leaf seen from its edge is only a line. Rose: five toothed leaflets and hooked
+  thorns. Peony: long fingers in threes. Lotus: round pads on stalks of their own. Dahlia: facing pairs.
+  Ranunculus: cut like parsley. Anemone: a ruff under the bloom. Lily: slim blades up the whole stem.
+  Camellia: glossy ovals. Cosmos: threads, each a single line of the title. The sepals differ too (a lily
+  has none). The ring of lyrics is measured from the bloom alone, the dragons' path from everything.
+  Pictures: `BloomPreview --stem outDir ["Title"] [kind …]`.
 - **Launch:** the app opens on a splash: the note-bloom mark and VESPER ("A FLOWER FOR EVERY SONG") in
   the middle of a pane of frosted, fluted glass tinted by soft drifting pools of the album's colours.
   After 2.6 s the glass melts away (fades, blurs and swells slightly over 1.3 s) while the scene holds

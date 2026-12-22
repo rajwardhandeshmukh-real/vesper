@@ -311,6 +311,27 @@ if args.count > 1, args[1] == "--bench" {
     }
     times.sort()
     print(String(format: "tick ms: median %.2f  p95 %.2f  worst %.2f", times[600], times[1140], times.last!))
+    // Drawing: the slowest kinds of flower at a full Retina window (reading the picture back is included).
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = b.scene
+    r.pointOfView = b.cameraNode
+    for kind in [FlowerKind.rose, .lily, .cosmos] {
+        var g = FlowerGenome.from(title: "Die For You")
+        g.forcedKind = kind
+        b.show(genome: g, palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+        for _ in 0..<200 { b.frame(dt: 1 / 60) }
+        var draws: [Double] = []
+        for i in 0..<40 {
+            autoreleasepool {
+                b.frame(dt: 1 / 60)
+                let t0 = CACurrentMediaTime()
+                _ = r.snapshot(atTime: 10 + Double(i) / 60, with: CGSize(width: 2940, height: 1800), antialiasingMode: .multisampling4X)
+                draws.append((CACurrentMediaTime() - t0) * 1000)
+            }
+        }
+        draws.sort()
+        print(String(format: "draw ms, %@: median %.1f  worst %.1f", kind.rawValue, draws[20], draws.last!))
+    }
     exit(0)
 }
 // Riding: BloomPreview --ride outDir [title] → what dragon 0 sees, from the swoop in onwards.
@@ -498,6 +519,50 @@ if args.count > 2, args[1] == "--languages" {
                                frame: .init(amount: 1, centre: SIMD2(0, -0.1), reach: SIMD3(1.0, 0.6, 0.5)),
                                scale: 0.9, palette: pal)
             })
+        }
+    }
+    exit(0)
+}
+// Stems: BloomPreview --stem outDir ["Title"] [kind …]  → each kind of flower whole, then its neck and its
+// leaves close up, without the dragons.
+if args.count > 2, args[1] == "--stem" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let title = args.count > 3 ? args[3] : "Die For You"
+    let kinds = args.count > 4 ? args[4...].compactMap(FlowerKind.init) : FlowerKind.allCases
+    let palettes: [[UInt32]] = [[0xC2185B, 0xF8BBD0, 0x4A148C], [0x2B59C3, 0x9DB4C0, 0x7B2CBF], [0xE63946, 0xF1FAEE, 0x1D3557]]
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    for (i, kind) in kinds.enumerated() {
+        autoreleasepool {
+            let b = BloomScene()
+            b.playsIntro = false
+            b.focus = SIMD3(0, 0.3, 0)
+            var g = FlowerGenome.from(title: title)
+            g.forcedKind = kind
+            b.show(genome: g, palette: palettes[i % palettes.count].map { RGB(hex: $0) })
+            for _ in 0..<(60 * 5) { b.frame(dt: 1 / 60) }
+            b.dragons.forEach { $0.isHidden = true }
+            r.scene = b.scene
+            r.pointOfView = b.cameraNode
+            // (name, camera position, look at, field of view)
+            let shots: [(String, SIMD3<Float>, SIMD3<Float>, CGFloat)] = [
+                ("whole", SIMD3(0, 0.55, 7.4), SIMD3(0, 0.15, 0), 36),
+                ("neck", SIMD3(1.6, -0.75, 2.6), SIMD3(0, -0.15, -0.1), 34),
+                ("leaves", SIMD3(0, -0.6, 4.2), SIMD3(0, -1.2, 0), 30),
+                ("words", SIMD3(0.1, -0.6, 3.2), SIMD3(-0.2, -1.1, 0), 15),
+            ] + (1...3).map { q in                                  // the flower turns: how it looks a quarter on
+                let a = Float(q) * .pi / 2
+                return ("side\(q)", SIMD3(sin(a) * 7.4, 0.55, cos(a) * 7.4), SIMD3(0, 0.15, 0), 36)
+            }
+            for s in shots {
+                b.cameraNode.simdPosition = s.1
+                b.cameraNode.simdLook(at: s.2)
+                b.cameraNode.camera?.fieldOfView = s.3
+                let img = r.snapshot(atTime: 5, with: CGSize(width: 1200, height: 900), antialiasingMode: .multisampling4X)
+                let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
+                try! rep.representation(using: .png, properties: [:])!
+                    .write(to: dir.appendingPathComponent("\(kind.rawValue)_\(s.0).png"))
+            }
         }
     }
     exit(0)
