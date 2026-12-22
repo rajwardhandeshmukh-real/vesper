@@ -347,7 +347,7 @@ import CoreGraphics
     @Test func litDotsGlowInTheSameColour() throws {
         let gap = Interlude.Gap(start: 0, end: 20)
         let view = Canvas { g, size in
-            Interlude.draw(&g, size: size, gap: gap, time: 19.4, pulse: 0, scale: 1, glow: Color(red: 1, green: 0, blue: 0))
+            Interlude.draw(&g, size: size, gap: gap, clock: LyricClock(19.4), pulse: 0, scale: 1, glow: Color(red: 1, green: 0, blue: 0))
         }
         .frame(width: 300, height: 120).background(Color.black)
         let r = ImageRenderer(content: view)

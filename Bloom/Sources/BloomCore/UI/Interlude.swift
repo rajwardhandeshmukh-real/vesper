@@ -56,6 +56,12 @@ public enum Interlude {
 
     public static let dots = 3
 
+    /// How far the dots have come, and gone again as the words start (0 … 1 each).
+    static func presence(_ g: Gap, at t: Double) -> (shown: Double, leave: Double) {
+        (LyricStage.smooth((t - g.start) / appear), LyricStage.smooth((t - (g.end - leaveLead)) / leaveTime))
+    }
+    static let leaveLead = 0.45, leaveTime = 0.75
+
     /// The glow on the beat: a kick that dies away (0 when the beats aren't known).
     static func beatPulse(at t: Double, beats: [Double]) -> Double {
         var lo = 0, hi = beats.count - 1, last: Double?
@@ -69,11 +75,10 @@ public enum Interlude {
     /// Three dots in the lyrics' own look: the same matte paper, dim like a letter not yet sung, and
     /// lit with the same glow as a sung one (the album's colour). They breathe while dim, swell a
     /// little on the beat once lit, and rise a little as they fade.
-    static func draw(_ g: inout GraphicsContext, size: CGSize, gap: Gap, time t: Double,
+    static func draw(_ g: inout GraphicsContext, size: CGSize, gap: Gap, clock: LyricClock,
                      pulse: Double, scale: CGFloat, glow: Color = Palette2.rose) {
-        let s = Double(scale)
-        let shown = LyricStage.smooth((t - gap.start) / appear)
-        let leave = LyricStage.smooth((t - (gap.end - 0.45)) / 0.75)
+        let s = Double(scale), t = clock.song
+        let (shown, leave) = presence(gap, at: clock.stage)
         guard shown * (1 - leave) > 0.002 else { return }
         let d = 15 * s, step = 34 * s
         let y = Double(size.height) / 2 - leave * 24 * s
@@ -95,18 +100,17 @@ public enum Interlude {
 }
 
 /// The three dots, drawn where the lyrics go.
-public struct InterludeDots: View {
+struct InterludeDots: View {
     @ObservedObject var model: NowPlayingModel
-    let time: Double
+    let clock: LyricClock
     let scale: CGFloat
-    public init(model: NowPlayingModel, time: Double, scale: CGFloat) { self.model = model; self.time = time; self.scale = scale }
 
-    public var body: some View {
-        if let gap = Interlude.gap(at: time, in: model.shownLyrics, duration: model.duration) {
-            let pulse = Interlude.beatPulse(at: time, beats: model.rhythm?.beats ?? [])
+    var body: some View {
+        if let gap = Interlude.gap(at: clock.stage, in: model.shownLyrics, duration: model.duration) {
+            let pulse = Interlude.beatPulse(at: clock.song, beats: model.rhythm?.beats ?? [])
             let glow = LyricLook.colours(model.palette).main.color      // the glow of a sung letter
             Canvas { g, size in
-                Interlude.draw(&g, size: size, gap: gap, time: time, pulse: pulse, scale: scale, glow: glow)
+                Interlude.draw(&g, size: size, gap: gap, clock: clock, pulse: pulse, scale: scale, glow: glow)
             }
             .allowsHitTesting(false)
         }

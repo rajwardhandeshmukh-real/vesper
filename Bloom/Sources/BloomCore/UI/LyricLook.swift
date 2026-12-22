@@ -133,10 +133,11 @@ enum LyricLook {
     }
 
     /// How letter `lt` looks at `t`. Its line starts to go at `exitAt`, its letters over `spread`
-    /// seconds in the order they were sung; `pulse` is the beat's glow (0 … 1).
-    static func state(_ lt: LetterTime, at t: Double, exitAt: Double, spread: Double, pulse: Double) -> LetterState {
+    /// seconds in the order they were sung; `pulse` is the beat's glow (0 … 1). `early`: how far its
+    /// rising in is ahead of the song (after a pause, see `LyricClock`).
+    static func state(_ lt: LetterTime, at t: Double, exitAt: Double, spread: Double, pulse: Double, early: Double = 0) -> LetterState {
         let s = LyricStage.smooth
-        let inAmount = s((t - lt.appear) / riseTime)
+        let inAmount = s((t + early - lt.appear) / riseTime)
         let delay = lt.total > 1 ? spread * Double(lt.order) / Double(lt.total - 1) : 0
         let away = s((t - exitAt - delay) / LyricStage.leave)
 

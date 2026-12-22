@@ -437,13 +437,13 @@ struct RideLyricsView: View {
     let scale: CGFloat
     var body: some View {
         TimelineView(.animation) { ctx in
-            let t = model.position(at: ctx.date.timeIntervalSince1970) + LyricStage.ahead
+            let clock = model.lyricClock(at: ctx.date.timeIntervalSince1970)
             let frame = model.scene.rideFrame
             let lines = model.shownLyrics
             let palette = model.palette
-            let pulse = Interlude.beatPulse(at: t, beats: model.rhythm?.beats ?? [])
+            let pulse = Interlude.beatPulse(at: clock.song, beats: model.rhythm?.beats ?? [])
             Canvas { g, size in
-                LyricRing.draw(&g, size: size, lines: lines, time: t, frame: frame, scale: scale,
+                LyricRing.draw(&g, size: size, lines: lines, clock: clock, frame: frame, scale: scale,
                                palette: palette, pulse: pulse)
             }
         }
@@ -574,6 +574,12 @@ public enum LyricRing {
     public static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], time t: Double,
                             frame f: BloomScene.RideFrame, scale: CGFloat,
                             palette: [RGB] = [], pulse: Double = 0) {
+        draw(&g, size: size, lines: lines, clock: LyricClock(t), frame: f, scale: scale, palette: palette, pulse: pulse)
+    }
+
+    static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], clock: LyricClock,
+                     frame f: BloomScene.RideFrame, scale: CGFloat, palette: [RGB], pulse: Double) {
+        let t = clock.song
         let show = LyricStage.smooth((Double(f.amount) - 0.55) / 0.45)
         guard show > 0.01, !lines.isEmpty else { return }
         let half = Double(size.height) / 2
@@ -587,7 +593,7 @@ public enum LyricRing {
         let oval = Oval(c: c, rx: rx, up: up, down: down)
         let glow = LyricLook.colours(palette)
 
-        for st in LyricStage.stages(at: t, in: lines) {
+        for st in LyricStage.stages(at: clock, in: lines) {
             let alpha = st.enter * (1 - st.exit) * show
             guard alpha > 0.003 else { continue }              // slid away (its letters drift up in the flat view)
             let line = lines[st.index]
@@ -612,7 +618,7 @@ public enum LyricRing {
                 }
                 if blur > 0.05 { layer.addFilter(.blur(radius: blur)) }
                 layer.drawLayer { l in
-                    let ring = Ring(time: t, exitAt: st.exitAt, spread: spread, pulse: pulse, scale: sc,
+                    let ring = Ring(time: t, early: st.early, exitAt: st.exitAt, spread: spread, pulse: pulse, scale: sc,
                                     slide: slide, pass: pass == .shade ? .letters : pass)
                     if let main { ring.draw(main, on: oval, outside: true, glow: glow.main.color, in: l) }
                     if let second, let inner { ring.draw(second, on: inner, outside: false, glow: glow.second.color, in: l) }
@@ -623,7 +629,7 @@ public enum LyricRing {
 
     /// Draws a laid-out voice round its oval at one moment, each letter lit as it is sung.
     struct Ring {
-        let time: Double, exitAt: Double, spread: Double, pulse: Double, scale: Double, slide: Double
+        let time: Double, early: Double, exitAt: Double, spread: Double, pulse: Double, scale: Double, slide: Double
         let pass: SungTextRenderer.Pass
 
         /// `outside`: the letters stand outside the oval (above it along the top, below it along the
@@ -642,10 +648,10 @@ public enum LyricRing {
                     let mid = top ? s + w / 2 : s - w / 2
                     s = top ? s + w : s - w
                     guard let lt = v.letters[i].time else { continue }              // the spaces
-                    let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse)
+                    let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse, early: early)
                     // The ring moves the line in and out itself; a letter only waits to rise in (the
                     // second voice comes in when it is about to be sung).
-                    let rise = LyricStage.smooth((time - lt.appear) / LyricLook.riseTime)
+                    let rise = LyricStage.smooth((time + early - lt.appear) / LyricLook.riseTime)
                     guard rise > 0.002 else { continue }
                     if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
                     let em = v.fs * v.letters[i].size
@@ -691,18 +697,18 @@ public struct LyricsView: View {
     public var body: some View {
         // Hidden while riding a dragon (the ring shows the words then): no need to draw it every frame.
         TimelineView(.animation(paused: model.riding)) { ctx in
-            let t = model.position(at: ctx.date.timeIntervalSince1970) + LyricStage.ahead
+            let clock = model.lyricClock(at: ctx.date.timeIntervalSince1970)
             let lines = model.shownLyrics
             ZStack(alignment: .leading) {
                 // No one singing: three dots in the words' place, lighting up until they start.
                 if !model.lyricsLoading {
-                    InterludeDots(model: model, time: t, scale: scale)
+                    InterludeDots(model: model, clock: clock, scale: scale)
                 }
                 // Each letter rises in, is lit and drifts up into light by itself (see `LyricLook`).
                 let glow = LyricLook.colours(model.palette)
-                let pulse = Interlude.beatPulse(at: t, beats: model.rhythm?.beats ?? [])
-                ForEach(LyricStage.stages(at: t, in: lines), id: \.index) { st in
-                    LyricLineView(line: lines[st.index], time: t, exitAt: st.exitAt,
+                let pulse = Interlude.beatPulse(at: clock.song, beats: model.rhythm?.beats ?? [])
+                ForEach(LyricStage.stages(at: clock, in: lines), id: \.index) { st in
+                    LyricLineView(line: lines[st.index], time: clock.song, early: st.early, exitAt: st.exitAt,
                                   spread: LyricStage.leaveSpread(lines[st.index]), scale: scale,
                                   colours: (glow.main.color, glow.second.color), pulse: pulse)
                 }
@@ -717,15 +723,16 @@ public struct LyricsView: View {
     }
 }
 
-/// When each line slides in and fades out. Everything is a function of the song position, so it is
-/// perfectly smooth and never depends on SwiftUI animation timing.
+/// When each line slides in and fades out. Everything is a function of the song position (and, in a
+/// pause, of how long it has lasted: `LyricClock`), so it is perfectly smooth and never depends on
+/// SwiftUI animation timing.
 public enum LyricStage {
     /// The lyrics run this far ahead of the song: a letter takes 0.15 s to come alight, so it is bright as
     /// its word is heard, not after.
     public static let ahead = 0.12
-    /// A line on show: how far in (`enter`, 0 … 1) and out (`exit`, 0 … 1 over `fade`), and the moments
-    /// it starts rising in and starts to go.
-    struct Stage { let index: Int; let enter: Double; let exit: Double; let enterAt: Double; let exitAt: Double }
+    /// A line on show: how far in (`enter`, 0 … 1) and out (`exit`, 0 … 1 over `fade`), the moment of
+    /// the song it starts to go, and how far its coming in is ahead of the song (`LyricClock`).
+    struct Stage { let index: Int; let enter: Double; let exit: Double; let exitAt: Double; let early: Double }
     static let lead = 0.42         // a line starts rising in this long before it is sung
     static let fade = 0.5
     /// How long one letter takes to go: to drift up and melt into light.
@@ -765,24 +772,55 @@ public enum LyricStage {
         max(lines[j + 1].time - lead - 0.15, lines[j].time + 0.3) + 0.3 + leave
     }
 
-    static func stages(at t: Double, in lines: [LyricLine]) -> [Stage] {
-        guard let i = LRC.index(at: t + lead, in: lines) else { return [] }
+    static func stages(at t: Double, in lines: [LyricLine]) -> [Stage] { stages(at: LyricClock(t), in: lines) }
+
+    static func stages(at c: LyricClock, in lines: [LyricLine]) -> [Stage] {
+        let t = c.song
+        var i = LRC.index(at: t + lead, in: lines) ?? -1
+        if c.early > 0 { i = max(i, min(LRC.index(at: c.stage + lead, in: lines) ?? -1, c.last)) }
+        guard i >= 0 else { return [] }
         var out: [Stage] = []
         // Back from the line coming in, past every line still going: with quick lines there can
         // be several. `latestGone` only grows down the lines, so once one is surely gone, all before are.
         for j in stride(from: i, through: 0, by: -1) {
             if j < i, t >= latestGone(lines, j) { break }
-            let l = lines[j]
-            let enterAt = l.time - lead
-            let enter = smooth((t - enterAt) / fade)
+            let coming = j <= c.last ? c.early : 0
+            let enter = smooth((t + coming - lines[j].time + lead) / fade)
             // Once it has been sung it goes; at the latest as the next line comes in.
-            let exitAt = exitAt(lines, j)
-            let exit = smooth((t - exitAt) / fade)
-            if enter > 0.001 && t < gone(lines, j) {
-                out.append(Stage(index: j, enter: enter, exit: exit, enterAt: enterAt, exitAt: exitAt))
+            let leaves = exitAt(lines, j)
+            let going = leaves <= c.begun ? c.early : 0
+            let exit = smooth((t + going - leaves) / fade)
+            if enter > 0.001 && t + going < gone(lines, j) {
+                out.append(Stage(index: j, enter: enter, exit: exit, exitAt: leaves - going, early: coming))
             }
         }
         return out.reversed()
+    }
+
+    /// Paused at `t`: how far the stage runs on until nothing is half way in or out, the last line that
+    /// comes in, and up to when a line may start to go. Lines that have begun to go finish going, and so
+    /// does one the next line is already coming in over (quick lines). The next one comes in only if it
+    /// would have while they went; it then waits to be sung.
+    static func rest(from t: Double, in lines: [LyricLine], gaps: [Interlude.Gap]) -> (at: Double, last: Int, begun: Double) {
+        var at = t, begun = t
+        var last = LRC.index(at: t + lead, in: lines) ?? -1
+        for j in stride(from: last, through: 0, by: -1) {
+            if j < last, t >= latestGone(lines, j) { break }
+            let leaves = exitAt(lines, j)
+            if j < last || leaves <= t { at = max(at, gone(lines, j)); begun = max(begun, leaves) }
+        }
+        if last >= 0, last + 1 < lines.count, exitAt(lines, last) <= t, lines[last + 1].time - lead <= at { last += 1 }
+        let rising = last < 0 ? [] : { $0.main + $0.backing }(LyricLook.letters(for: lines[last])).compactMap(\.time?.appear).sorted()
+        while true {
+            let before = at
+            for a in rising where a <= at { at = max(at, a + LyricLook.riseTime) }
+            for g in gaps {                                             // the three dots, coming or going
+                if g.start <= at, at < g.start + Interlude.appear { at = g.start + Interlude.appear }
+                let left = g.end - Interlude.leaveLead
+                if at >= left + 0.03, at < left + Interlude.leaveTime { at = left + Interlude.leaveTime }
+            }
+            if at == before { return (at, last, begun) }
+        }
     }
 }
 
@@ -791,6 +829,8 @@ public enum LyricStage {
 struct LyricLineView: View {
     let line: LyricLine
     let time: Double
+    /// How far its coming in is ahead of the song (`LyricClock`).
+    var early = 0.0
     /// When the line starts to go, and over how long its letters go.
     let exitAt: Double
     let spread: Double
@@ -824,7 +864,7 @@ struct LyricLineView: View {
         Self.text(letters, size: size, italic: italic)
             .foregroundStyle(.white)
             .lineSpacing(size * 0.1)
-            .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
+            .textRenderer(SungTextRenderer(time: time, early: early, exitAt: exitAt, spread: spread, glow: glow,
                                            pulse: pulse, scale: scale, size: size, rightToLeft: Writing.rightToLeft(line.text)))
             .fixedSize(horizontal: false, vertical: true)
             .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
@@ -848,6 +888,7 @@ struct LyricLineView: View {
 /// swelling on a held note, rising in and drifting up into light.
 struct SungTextRenderer: TextRenderer {
     var time: Double
+    var early = 0.0
     var exitAt: Double
     var spread: Double
     var glow: Color
@@ -901,7 +942,7 @@ struct SungTextRenderer: TextRenderer {
         for line in layout {
             for run in line {
                 guard let lt = run[LetterTime.self] else { continue }          // the spaces
-                let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse)
+                let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse, early: early)
                 guard st.opacity > 0.002 else { continue }
                 let b = run.typographicBounds.rect
                 let em = Double(b.height) / 1.25                                // about the font size

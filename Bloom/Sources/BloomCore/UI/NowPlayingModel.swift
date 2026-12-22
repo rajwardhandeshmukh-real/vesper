@@ -78,7 +78,7 @@ public final class NowPlayingModel: ObservableObject {
         withAnimation(.easeInOut(duration: 0.6)) {
             self.title = title; self.artist = artist; self.album = album
         }
-        lyrics = []; shownLyrics = []; synced = false
+        lyrics = []; shownLyrics = []; synced = false; pause = nil
         self.palette = palette
         genome = FlowerGenome.from(title: title).avoiding(genome.kind)
         scene.showAsync(genome: genome, palette: palette, regrow: true)
@@ -93,6 +93,8 @@ public final class NowPlayingModel: ObservableObject {
 
     public func setLyrics(_ lines: [LyricLine], synced: Bool) {
         lyrics = LRC.timed(lines); shownLyrics = Voices.prepare(lyrics); self.synced = synced; lyricsLoading = false
+        let now = Date().timeIntervalSince1970, t = position(at: now) + LyricStage.ahead
+        pause = isPlaying ? nil : LyricPause(at: t, from: t, wall: now, lines: shownLyrics, duration: duration)
     }
 
     public func setLyricsLoading() { lyricsLoading = true }
@@ -110,12 +112,14 @@ public final class NowPlayingModel: ObservableObject {
         // never stutter.
         let predicted = self.position(at: time)
         let error = position - predicted
+        let clock = lyricClock(at: time)
         if !playing || !isPlaying || abs(error) > 0.35 {
             basePosition = position; baseTime = time
         } else {
             basePosition = predicted + error * 0.3; baseTime = time
         }
         if isPlaying != playing { isPlaying = playing }
+        settleLyrics(from: clock, at: time)
         if !songID.isEmpty {
             scene.setSongClock(position: self.position(at: Date().timeIntervalSince1970), playing: playing, duration: duration)
         }
@@ -123,6 +127,31 @@ public final class NowPlayingModel: ObservableObject {
 
     public func position(at time: Double = Date().timeIntervalSince1970) -> Double {
         isPlaying ? basePosition + (time - baseTime) : basePosition
+    }
+
+    // MARK: The lyrics' clock
+
+    private var pause: LyricPause?
+
+    /// The time for the lyrics: they run a touch ahead of the song, and finish their fades in a pause.
+    func lyricClock(at time: Double = Date().timeIntervalSince1970) -> LyricClock {
+        let t = position(at: time) + LyricStage.ahead
+        return pause?.clock(song: t, at: time) ?? LyricClock(t)
+    }
+
+    /// After each reading of the player: `was` is the lyrics' clock just before it.
+    private func settleLyrics(from was: LyricClock, at time: Double) {
+        let t = position(at: time) + LyricStage.ahead
+        // A pause is often noticed a moment late, and the reading steps back a little: that's still the
+        // same place in the song. Further away is another one, where nothing has begun yet.
+        let jumped = abs(t - was.song) > 1.5
+        if isPlaying {
+            if jumped || t >= was.stage { pause = nil } else { pause?.hold(at: was.stage) }
+        } else {
+            let moment = jumped ? t : max(t, was.song, pause?.moment ?? t)
+            if !jumped, let p = pause, moment <= p.moment { return }        // the same pause, read again
+            pause = LyricPause(at: moment, from: jumped ? t : was.stage, wall: time, lines: shownLyrics, duration: duration)
+        }
     }
 
     // MARK: Playback controls (always at the top centre; bottom right while riding a dragon)
