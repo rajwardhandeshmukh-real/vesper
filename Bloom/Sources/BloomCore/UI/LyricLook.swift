@@ -42,13 +42,23 @@ struct LetterState: Equatable {
     var swell: Double
     /// How far it has moved from its word's middle while held, in ems.
     var spread: Double
-    /// Moving in and away, in points at scale 1: sideways, down, and its turn in radians.
-    var dx: Double
+    /// How far below its place it is while rising in, in points at scale 1.
     var dy: Double
-    var turn: Double
     var opacity: Double
     /// In points at scale 1.
     var blur: Double
+    /// How far it has broken into dust as its line goes: 0 whole, 1 gone.
+    var away: Double
+}
+
+/// One speck of the glowing dust a letter breaks into as its line goes.
+struct Speck: Equatable {
+    /// Where it is, in ems from the top left of the letter's box (x across, y down).
+    var x: Double
+    var y: Double
+    /// Its radius in ems, and how bright it is, 0 … 1.
+    var radius: Double
+    var opacity: Double
 }
 
 /// How the lyrics look as they are sung. Everything is a function of the song's position, so it is
@@ -58,8 +68,11 @@ enum LyricLook {
     static let dim = 0.22
     /// Rising in: how far below it starts, how long it takes, how blurred it starts.
     static let rise = 14.0, riseTime = 0.45, riseBlur = 4.0
-    /// Falling away (over `LyricStage.leave`): how far it falls, sways and turns, and blurs.
-    static let fall = 30.0, sway = 6.0, turnMost = 0.17, fallBlur = 3.0
+    /// Going (over `LyricStage.leave`): the letter shrinks this much and softens this much (points at
+    /// scale 1) as it breaks into dust, gone a little after halfway.
+    static let dustShrink = 0.18, dustBlur = 2.0, dustFade = 1.7
+    /// The dust: specks a letter, how far they rise and drift (in ems), and how big they are.
+    static let specks = 6, dustRiseLeast = 0.6, dustRiseMost = 1.3, dustDrift = 0.35, speckSize = 0.045
     /// A held note swells this much; a quick word snaps this much over `quickTime`.
     static let heldSwell = 0.05, quickSwell = 0.04, quickTime = 0.22
     /// While a note is held its letters spread: this much a letter, and no more than `spreadMost` at
@@ -123,7 +136,7 @@ enum LyricLook {
         return out
     }
 
-    /// How letter `lt` looks at `t`. Its line starts falling away at `exitAt`, its letters over `spread`
+    /// How letter `lt` looks at `t`. Its line starts to go at `exitAt`, its letters over `spread`
     /// seconds in the order they were sung; `pulse` is the beat's glow (0 … 1).
     static func state(_ lt: LetterTime, at t: Double, exitAt: Double, spread: Double, pulse: Double) -> LetterState {
         let s = LyricStage.smooth
@@ -137,24 +150,41 @@ enum LyricLook {
 
         // A held note swells and its letters part a little while it sounds, then settle.
         let hold = lt.held * s((t - lt.wordStart) / 0.4) * (1 - s((t - lt.end) / 0.35))
-        var swell = 1 + heldSwell * hold
+        var swell = (1 + heldSwell * hold) * (1 - dustShrink * away)
         if lt.quick {
             let u = (t - lt.wordStart) / quickTime
-            if u > 0 && u < 1 { swell = max(swell, 1 + quickSwell * sin(.pi * u)) }
+            if u > 0 && u < 1 { swell = max(swell, (1 + quickSwell * sin(.pi * u)) * (1 - dustShrink * away)) }
         }
         let half = Double(lt.count - 1) / 2
         let step = min(spreadStep, spreadMost / max(half, 1))
         let spread = (Double(lt.index) - half) * step * hold
 
-        // Each letter falls its own way, like a petal.
-        let a = hash(lt.order, 1), b = hash(lt.order, 2)
+        // Going, it stays where it is: it shrinks, softens and fades as it breaks into dust (`dust`).
         return LetterState(
             fill: fill, glow: glow, swell: swell, spread: spread,
-            dx: (a - 0.5) * 2 * sway * away,
-            dy: (1 - inAmount) * rise + away * fall,
-            turn: (b - 0.5) * 2 * turnMost * away,
-            opacity: inAmount * (1 - away),
-            blur: (1 - inAmount) * riseBlur + away * fallBlur)
+            dy: (1 - inAmount) * rise,
+            opacity: inAmount * (1 - s(away * dustFade)),
+            blur: (1 - inAmount) * riseBlur + away * dustBlur,
+            away: away)
+    }
+
+    /// The dust letter `lt` has broken into, `away` of the way through going (see `LetterState.away`):
+    /// a few specks from inside the letter, each floating up and a little aside its own way, slowing,
+    /// and fading in and out. `width` is the letter's box, in ems. Steady: the same at the same moment.
+    static func dust(_ lt: LetterTime, away: Double, width: Double) -> [Speck] {
+        guard away > 0 else { return [] }
+        return (0..<specks).map { k in
+            let seed = lt.order * 16 + k
+            let delay = 0.25 * hash(seed, 7)
+            let u = min(max((away - delay) / (1 - delay), 0), 1)
+            let go = 1 - (1 - u) * (1 - u)                     // quick at first, then drifting
+            let up = dustRiseLeast + (dustRiseMost - dustRiseLeast) * hash(seed, 10)
+            return Speck(
+                x: width * hash(seed, 8) + (hash(seed, 9) - 0.5) * 2 * dustDrift * go,
+                y: 0.35 + 0.55 * hash(seed, 11) - up * go,
+                radius: speckSize * (0.7 + 0.6 * hash(seed, 12)) * (1 - 0.35 * u),
+                opacity: sin(.pi * u))
+        }
     }
 
     /// A steady random number in 0 ..< 1 for letter `k`.

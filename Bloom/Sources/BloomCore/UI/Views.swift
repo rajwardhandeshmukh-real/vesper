@@ -568,7 +568,7 @@ public enum LyricRing {
 
         for st in LyricStage.stages(at: t, in: lines) {
             let alpha = st.enter * (1 - st.exit) * show
-            guard alpha > 0.003 else { continue }              // slid away (its letters fall in the flat view)
+            guard alpha > 0.003 else { continue }              // slid away (its letters turn to dust in the flat view)
             let line = lines[st.index]
             let voices = LyricLook.letters(for: line)
             let main = lay(voices.main, size: base, italic: false, length: oval.length, in: g)
@@ -685,7 +685,7 @@ public struct LyricsView: View {
                 if !model.lyricsLoading {
                     InterludeDots(model: model, time: t, scale: scale)
                 }
-                // Each letter rises in, is lit and falls away by itself (see `LyricLook`).
+                // Each letter rises in, is lit and breaks into dust by itself (see `LyricLook`).
                 let glow = LyricLook.colours(model.palette)
                 let pulse = Interlude.beatPulse(at: t, beats: model.rhythm?.beats ?? [])
                 ForEach(LyricStage.stages(at: t, in: lines), id: \.index) { st in
@@ -708,26 +708,26 @@ public struct LyricsView: View {
 /// perfectly smooth and never depends on SwiftUI animation timing.
 enum LyricStage {
     /// A line on show: how far in (`enter`, 0 … 1) and out (`exit`, 0 … 1 over `fade`), and the moments
-    /// it starts rising in and starts falling away.
+    /// it starts rising in and starts to go.
     struct Stage { let index: Int; let enter: Double; let exit: Double; let enterAt: Double; let exitAt: Double }
     static let lead = 0.42          // a line starts rising in this long before it is sung
     static let fade = 0.5
-    /// How long one letter takes to fall away.
+    /// How long one letter takes to go: to break into dust and the dust to fade.
     static let leave = 0.9
 
-    /// The letters of a line fall one after another, in the order they are sung, over this long.
+    /// The letters of a line go one after another, in the order they are sung, over this long.
     static func leaveSpread(_ l: LyricLine) -> Double {
         min(0.3, 0.012 * Double((l.words + l.backing).reduce(0) { $0 + $1.text.count }))
     }
 
-    /// When line `j` starts to fall away: a little after it has been said, and in time for the next.
+    /// When line `j` starts to go: a little after it has been said, and in time for the next.
     static func exitAt(_ lines: [LyricLine], _ j: Int) -> Double {
         let l = lines[j]
         let next = j + 1 < lines.count ? lines[j + 1].time : .infinity
         return max(min(saidEnd(l) + 0.55, next - lead - 0.15), l.time + 0.3)
     }
 
-    /// When the last letter of line `j` has fallen and faded.
+    /// When the last letter of line `j` has broken into dust and its dust has faded.
     static func gone(_ lines: [LyricLine], _ j: Int) -> Double {
         exitAt(lines, j) + leaveSpread(lines[j]) + leave
     }
@@ -743,8 +743,8 @@ enum LyricStage {
         return said.max() ?? l.end ?? l.time + 3
     }
 
-    /// The latest line `j` (not the last) can still be falling away, whatever its words: its letters
-    /// start to fall at the latest just before the next line comes in.
+    /// The latest line `j` (not the last) can still be going, whatever its words: its letters
+    /// start to go at the latest just before the next line comes in.
     static func latestGone(_ lines: [LyricLine], _ j: Int) -> Double {
         max(lines[j + 1].time - lead - 0.15, lines[j].time + 0.3) + 0.3 + leave
     }
@@ -752,14 +752,14 @@ enum LyricStage {
     static func stages(at t: Double, in lines: [LyricLine]) -> [Stage] {
         guard let i = LRC.index(at: t + lead, in: lines) else { return [] }
         var out: [Stage] = []
-        // Back from the line coming in, past every line still falling away: with quick lines there can
+        // Back from the line coming in, past every line still going: with quick lines there can
         // be several. `latestGone` only grows down the lines, so once one is surely gone, all before are.
         for j in stride(from: i, through: 0, by: -1) {
             if j < i, t >= latestGone(lines, j) { break }
             let l = lines[j]
             let enterAt = l.time - lead
             let enter = smooth((t - enterAt) / fade)
-            // Once it has been sung it falls away; at the latest as the next line comes in.
+            // Once it has been sung it goes; at the latest as the next line comes in.
             let exitAt = exitAt(lines, j)
             let exit = smooth((t - exitAt) / fade)
             if enter > 0.001 && t < gone(lines, j) {
@@ -775,7 +775,7 @@ enum LyricStage {
 struct LyricLineView: View {
     let line: LyricLine
     let time: Double
-    /// When the line starts falling away, and over how long its letters go.
+    /// When the line starts to go, and over how long its letters go.
     let exitAt: Double
     let spread: Double
     let scale: CGFloat
@@ -827,7 +827,7 @@ struct LyricLineView: View {
 
 /// Draws each letter as `LyricLook` says: dim until it is sung, then filled with light from the left
 /// as it is sung, glowing in the album's colour while its word sounds (a little more on the beat),
-/// swelling on a held note, rising in and falling away.
+/// swelling on a held note, rising in and breaking into dust.
 struct SungTextRenderer: TextRenderer {
     var time: Double
     var exitAt: Double
@@ -843,10 +843,10 @@ struct SungTextRenderer: TextRenderer {
     /// The letters' matte paper grain.
     static let grain = GraphicsContext.Shading.tiledImage(Image(nsImage: Grain.image), scale: 0.5)
 
-    /// Room round the text for the shadow, the glow and letters rising in and falling away.
+    /// Room round the text for the shadow, the glow, letters rising in and their dust floating up.
     var displayPadding: EdgeInsets {
         let p = 40 * scale
-        return EdgeInsets(top: p, leading: p, bottom: p + LyricLook.fall * scale, trailing: p)
+        return EdgeInsets(top: p, leading: p, bottom: p + LyricLook.rise * scale, trailing: p)
     }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
@@ -881,8 +881,7 @@ struct SungTextRenderer: TextRenderer {
                 c.opacity = st.opacity
                 if st.blur > 0.05 { c.addFilter(.blur(radius: st.blur * sc)) }
                 // Move, turn and swell the letter about its middle.
-                c.translateBy(x: b.midX + st.dx * sc + st.spread * em, y: b.midY + st.dy * sc)
-                c.rotate(by: .radians(st.turn))
+                c.translateBy(x: b.midX + st.spread * em, y: b.midY + st.dy * sc)
                 c.scaleBy(x: st.swell, y: st.swell)
                 c.translateBy(x: -b.midX, y: -b.midY)
                 if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
