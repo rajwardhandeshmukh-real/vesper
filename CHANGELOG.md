@@ -2,6 +2,30 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
+## 1.1.0 — 2026-12-22
+
+The lyrics are drawn anew, and the glow now lands on the beat.
+
+![Two singers in Vesper's lyrics](https://raw.githubusercontent.com/rajwardhandeshmukh-real/vesper/main/docs/screenshots/lyrics.jpg)
+
+- **A second singer.** When someone sings over or answers the main singer, their words appear smaller
+  and in italics under the line, glowing in a colour of their own. This works when a song's lyrics mark
+  those words with brackets; duets without them still show as one voice.
+- **Louder words are bigger.** Choruses, words in capitals, exclamations, stretched spellings and long
+  held notes are drawn larger. Vesper never listens to the song, so it works this out from the words
+  and their timing.
+- **Words light up as they are sung.** The light fills each letter from left to right: a held note fills
+  slowly and swells a little, a quick word snaps in.
+- **Lines rise in and melt away.** Letters rise into place one after another; once sung, they drift up,
+  flare in the album's colour and melt into light.
+- **Riding a dragon,** the ring of lyrics round the flower has all of this too, with the second singer on
+  an oval just inside the first.
+- **The glow lands on the beat.** Vesper finds the true beat of songs whose tempo it used to misread, and
+  each glow is at its brightest on the beat itself rather than just after it.
+- **One big burst of light,** in the last second of the song, instead of several guessed moments along
+  the way. The fire at the end is unchanged.
+- **Fixed:** glow effects that relied on graphics maths with no defined result.
+
 ## 1.0.0 — 2026-12-22
 
 The first public release of Vesper, a Mac app that turns whatever Apple Music is playing into a

@@ -17,17 +17,19 @@ dragons, beside the lyrics lighting up as they are sung, over a moving gradient 
   lands as the song ends.
 - **Three dragons** circle the whole flower, never through it, and breathe fire as a song ends.
   Click one to ride along and see what it sees.
-- **Lyrics** line by line in a serif, each letter glowing as it is sung. In quiet parts of a song
-  three dots stand in their place and light up one by one until the words start.
+- **Lyrics** line by line in a serif, each letter filling with light as it is sung, then drifting up and
+  melting away. Louder words are bigger, and a second singer's words glow in their own colour under the
+  line. In quiet parts of a song three dots stand in their place and light up one by one until the
+  words start.
 - **The album's two main colours** make a vivid moving gradient that pulses on the beat. The beat is
   worked out without recording any sound: the tempo comes from Apple's public 30-second preview clip
   and is lined up with the synced lyrics.
 - **Controls** for Music are always on screen; pinch or scroll to zoom anywhere; full screen hides
   the pointer and menu bar after 5 seconds. While a song plays, the Mac does not sleep or lock.
 
-| Launch | Quiet part of a song | Riding a dragon |
-|---|---|---|
-| ![Launch splash](docs/screenshots/splash.jpg) | ![Three dots](docs/screenshots/dots.jpg) | ![Dragon's view](docs/screenshots/riding.jpg) |
+| Launch | Two singers | Quiet part of a song | Riding a dragon |
+|---|---|---|---|
+| ![Launch splash](docs/screenshots/splash.jpg) | ![A second singer under the line](docs/screenshots/lyrics.jpg) | ![Three dots](docs/screenshots/dots.jpg) | ![Dragon's view](docs/screenshots/riding.jpg) |
 
 ## Install
 
