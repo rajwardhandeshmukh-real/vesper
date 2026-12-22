@@ -219,7 +219,7 @@ function loadTexture(url, renderer, repeat) {
 
 // Raise this with every new export (and the preloads in index.html), so a browser never pairs an old
 // scene.json with a new scene.bin.
-const SCENE_VERSION = '?v=3';
+const SCENE_VERSION = '?v=4';
 
 /**
  * Builds the scene into `canvas`. Resolves to a controller the story drives every frame.
@@ -709,13 +709,16 @@ export async function createVesper(canvas, opts = {}) {
     vignette.uniforms.aspect.value = camera.aspect;
   }
 
+  // The page's bloom spreads wider than the app's: a gentler lift keeps the petals' words readable on the beat.
+  const BEAT_LIFT = 0.86;
+
   // ---- State the story drives
   const S = {
     time: json.time, flow: 0,
     yaw: 0, spin: 0, yawExtra: 0,
     pulse: 0, kick: 0, sure: 0.8, waveStart: -10, waveStrength: 0, lastBar: -10, ripple: 0,
     surge: 0, surgeGoal: 0, surgeVel: 0, turn: 1,
-    bloomBase: json.bloom.base, bloomBeat: json.bloom.beat,
+    bloomBase: json.bloom.base, bloomBeat: json.bloom.beat * BEAT_LIFT,
   };
   // The holder's yaw and the bloom's spin at export time, so the first frame matches the app.
   {
@@ -802,7 +805,7 @@ export async function createVesper(canvas, opts = {}) {
   /** Glow on the beat: `strength` 0…1, `bar` on the first of four. (BloomScene.applyBeat) */
   function beat(strength, bar) {
     const st = clamp(strength, 0, 1);
-    S.kick = Math.min(1, Math.max(S.kick, 0.3 + 0.7 * st));
+    S.kick = Math.min(1, Math.max(S.kick, json.beat.softest + (1 - json.beat.softest) * st));
     if (bar) { S.waveStart = S.time; S.waveStrength = 0.6 + 0.4 * st; S.lastBar = S.time; S.ripple = 0.55 + 0.45 * st; }
   }
   /** The burst: everything flares, light sweeps up, a big ripple, the dragons surge. (applyDrop) */
@@ -934,7 +937,7 @@ export async function createVesper(canvas, opts = {}) {
     S.surge += S.surgeVel * dt;
     S.pulse += (S.kick - S.pulse) * Math.min(dt * (12 + 18 * S.sure), 1);
     S.kick -= S.kick * Math.min(dt * 3.0, 1);
-    const glow = S.pulse * 1.1;
+    const glow = S.pulse * json.beat.gain * BEAT_LIFT;
     S.flow += dt * (0.12 + 0.7 * S.pulse);
     // The band of light: from below the screen up past the top of the flower in 0.75 s.
     let wave = 0, waveY = -100;
