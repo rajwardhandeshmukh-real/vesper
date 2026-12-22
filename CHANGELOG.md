@@ -6,6 +6,8 @@ All notable changes to Vesper. Versions follow [semantic versioning](https://sem
 
 As the flower lets go, the bud beside it opens. And more glow, better dragons, and a way back from a zoom.
 
+![A bud opening into a small flower, in five steps](https://raw.githubusercontent.com/rajwardhandeshmukh-real/vesper/main/docs/screenshots/opening.jpg)
+
 - **The bud opens through the song.** It loosens as the first petal falls and unfolds a little at a time. By
   the time the last petal is on its way down and the dragons breathe fire, a small fresh flower of the same
   kind is glowing beside the bare stem. Go back in the song and it closes again.
