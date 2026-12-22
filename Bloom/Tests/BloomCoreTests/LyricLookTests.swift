@@ -118,6 +118,19 @@ import CoreGraphics
         }
     }
 
+    @Test func aLetterStillRisingInFlaresOnlyAsFarAsItHasComeIn() {
+        // A line gone almost as soon as it came: its first letter is sung, and its line goes, while it
+        // is still rising into place. Its flare comes in with it, never brighter than it shows.
+        var lt = lit(line)[0]                                   // sung from 10
+        lt.appear = 10.1
+        let t = 10.3
+        let s = LyricLook.state(lt, at: t, exitAt: 10.15, spread: 0, pulse: 0)
+        let cameIn = LyricStage.smooth((t - lt.appear) / LyricLook.riseTime)
+        #expect(cameIn < 0.5)
+        #expect(s.flare > 0)
+        #expect(s.flare <= 0.95 * cameIn + 1e-9)
+    }
+
     @Test func aGoingLetterKeepsItsSwellAndGlow() {
         // The ride ring scales and lights its letters by `swell` and `glow`, and slides its lines out its
         // own way: going, they must not change there. (The flat view drifts, grows and flares them.)
@@ -263,6 +276,72 @@ import CoreGraphics
         #expect(reddish(going) * 2 > sung)
         for t in [13.2, 13.4] { #expect(reddish(try frame(t)) > 100, "flare at \(t)") }
         #expect(try top(going) < top(still))
+    }
+
+    /// Pixels mostly pure red, and mostly pure blue: the two voices' glows.
+    func glows(_ r: (px: [UInt8], w: Int, h: Int)) -> (red: Int, blue: Int) {
+        var red = 0, blue = 0
+        for i in stride(from: 0, to: r.px.count, by: 4) {
+            let R = Int(r.px[i]), G = Int(r.px[i + 1]), B = Int(r.px[i + 2])
+            if R > 60, R > 2 * G + 20, R > B + 20 { red += 1 }
+            if B > 60, B > 2 * G + 20, B > R + 20 { blue += 1 }
+        }
+        return (red, blue)
+    }
+
+    func going(_ line: LyricLine, at t: Double) throws -> (px: [UInt8], w: Int, h: Int) {
+        try pixels(LyricLineView(line: line, time: t, exitAt: 13, spread: 0, scale: 1,
+                                 colours: (Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)), pulse: 0)
+            .padding(.top, 150).frame(width: 900, height: 400, alignment: .topLeading).background(Color.black))
+    }
+
+    @Test func aWordNeverReachedDoesNotFlare() throws {
+        // "WAY" is not sung before the line goes: only "NO" flares, as brightly as it does alone.
+        let no = word("NO", loud: 1)
+        let noWay = LyricLine(time: 10, text: "NO WAY", end: 20.6, words: [
+            LyricWord(text: "NO", time: 10, end: 10.5), LyricWord(text: "WAY", time: 20, end: 20.5)])
+        for t in [13.2, 13.3] {
+            let alone = glows(try going(no, at: t)).red, both = glows(try going(noWay, at: t)).red
+            #expect(alone > 500)
+            #expect(abs(both - alone) < 60, "at \(t): \(both) with WAY, \(alone) without")
+        }
+    }
+
+    @Test func theSecondVoiceFlaresInItsOwnColour() throws {
+        let line = LyricLine(time: 10, text: "NO", end: 11.2, words: [LyricWord(text: "NO", time: 10, end: 10.5)],
+                             backing: [LyricWord(text: "yes", time: 10.5, end: 11.0)])
+        #expect(glows(try going(line, at: 12.8)).blue < 5)      // sung and settled, not yet going
+        let flare = try [13.2, 13.3].map { glows(try going(line, at: $0)).blue }.max()!
+        #expect(flare > 30)                                     // about as much as its sung glow (~65)
+    }
+
+    @Test func aDriftingWordStaysInsideItsDrawingArea() throws {
+        // In the app a voice is drawn only within its text and the renderer's `displayPadding`: light
+        // beyond that is cut off with a hard edge. Rendered offscreen, as here, nothing is cut, so
+        // measure instead: as the loudest word drifts up and flares, how far its light reaches above
+        // the letters' top at rest must be within the room the renderer keeps above the text.
+        let line = LyricLine(time: 10, text: "NO", end: 10.6,
+                             words: [LyricWord(text: "NO", time: 10, end: 10.5, loud: Voices.loudest)])
+        for scale in [1.0, 2.0] {
+            func highest(_ t: Double) throws -> Int? {
+                let r = try pixels(LyricLineView(line: line, time: t, exitAt: 13, spread: 0, scale: scale,
+                                                 colours: (.pink, .blue), pulse: 0)
+                    .padding(.top, 400).frame(width: 1400, height: 900, alignment: .topLeading).background(Color.black))
+                return (0..<r.h).first { y in
+                    (0..<r.w).contains { x in let i = (y * r.w + x) * 4; return max(r.px[i], r.px[i + 1], r.px[i + 2]) > 2 }
+                }
+            }
+            let rest = try #require(try highest(12))               // sung and settled, not yet going
+            var reach = 0
+            for t in stride(from: 13.0, through: 14.0, by: 1.0 / 15) {
+                if let y = try highest(t) { reach = max(reach, rest - y) }
+            }
+            // The room above a short line's main voice (52 points at scale 1); the text is drawn 1.1 tall.
+            let room = SungTextRenderer(time: 0, exitAt: 0, spread: 0, glow: .pink, pulse: 0,
+                                        scale: scale, size: 52 * scale).displayPadding.top
+            #expect(reach > 0)
+            #expect(Double(reach) / 1.1 <= Double(room), "scale \(scale): the light reaches \(reach) px up, the room is \(room)")
+        }
     }
 
     @Test func litDotsGlowInTheSameColour() throws {

@@ -177,12 +177,6 @@ enum LyricLook {
     /// How much bigger a going letter grows as it melts into light.
     static func grow(_ away: Double) -> Double { 1 + 0.08 * min(max(away, 0), 1) }
 
-    /// A steady random number in 0 ..< 1 for letter `k`.
-    static func hash(_ k: Int, _ salt: Double) -> Double {
-        let x = sin(Double(k) * 12.9898 + salt * 78.233) * 43758.5453
-        return x - floor(x)
-    }
-
     /// The glow of sung words: the album's liveliest colour, made bright; and the second voice's: the
     /// album colour furthest from it in hue. Rose and blush when the album has no real colour.
     static func colours(_ palette: [RGB]) -> (main: RGB, second: RGB) {
