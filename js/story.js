@@ -79,90 +79,257 @@ const cssHex = (h) => '#' + h.toString(16).padStart(6, '0');
 const ALBUMS = [[0xC2185B, 0xF8BBD0], [0x0E7C86, 0x3949AB], [0xE65100, 0x8E0038], [0x6A1B9A, 0x1E88E5]];
 
 // ---------------------------------------------------------------------------------------------
-// A made-up song's lyrics, sung on an 84 bpm beat: each line over 8 beats, the quiet part over 4.
+// A made-up song, sung on an 84 bpm beat, drawn the way the app draws its lyrics: a line rises in
+// letter by letter, each word fills with light as it's sung, loud words are bigger and held notes
+// swell, a second voice sings smaller underneath, and a said line drifts up, flares once in the
+// album's colour and melts into light while the next rises in below it. All of it is worked out from
+// the time since the lyric began, so every pass looks the same.
 
 const BPM = 84, BEAT = 60 / BPM;
-const LYRICS = [
-  'Light me up in evening colours',
-  'turn me slowly, call my name',
+// A line's words, each [text, beat it's sung on, beats it's held, loudness 1…1.32, held 0…1], and
+// its second voice's words the same way. null is a quiet part. A line lasts 8 beats, a quiet part 4.
+const SONG = [
+  { main: [['Light', 0.6, 0.6], ['me', 1.2, 0.4], ['up', 1.6, 0.9, 1.1], ['in', 2.6, 0.4],
+           ['evening', 3.0, 1.1], ['colours', 4.1, 1.9, 1.2, 1]],
+    second: [['evening', 4.6, 0.6], ['colours', 5.2, 0.8]] },
+  { main: [['turn', 0.6, 0.6], ['me', 1.2, 0.4], ['slowly,', 1.6, 1.3], ['call', 3.1, 0.6],
+           ['my', 3.7, 0.4], ['name', 4.1, 2.0, 1.2, 1]] },
   null,
-  'I will bloom before the chorus',
-  'and fall the moment that it ends',
+  { main: [['I', 0.6, 0.3], ['will', 0.9, 0.5], ['BLOOM', 1.5, 1.4, 1.32, 0.6], ['before', 3.1, 0.8],
+           ['the', 3.9, 0.3], ['chorus', 4.2, 1.3]] },
+  { main: [['and', 0.6, 0.4], ['fall', 1.0, 1.0, 1.1, 0.4], ['the', 2.1, 0.3], ['moment', 2.4, 0.9],
+           ['that', 3.3, 0.4], ['it', 3.7, 0.3], ['ends', 4.0, 1.4]],
+    second: [['oh,', 4.7, 0.4], ['it', 5.1, 0.3], ['ends', 5.4, 0.8]] },
   null,
 ];
+const slotBeats = (k) => (SONG[k] ? 8 : 4);
+// Where each part starts in one pass of the song, in seconds, and how long a pass is.
+const SLOT_AT = SONG.map((_, k) => SONG.slice(0, k).reduce((a, __, j) => a + slotBeats(j), 0) * BEAT);
+const PASS = SONG.reduce((a, _, k) => a + slotBeats(k), 0) * BEAT;
+const LEAD = 0.42, RISE = 0.45, LEAVE = 0.9;       // as the app's `LyricStage`
+const smooth = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };   // as the app's
+// A going letter's glow flaring in the album colour: up quickly as it starts to go, held a moment,
+// gone by two thirds of the way (the app's `LyricLook.flare`).
+const flareOf = (away) => 0.95 * smooth(away / 0.15) * (1 - smooth((away - 0.3) / (2 / 3 - 0.3)));
+
+// When each line goes, in seconds from the start of its part: a little after it has been said, and in
+// time for the next part (the app's `LyricStage.exitAt`); its letters go over `spread`, each in LEAVE.
+const TIMES = SONG.map((song, k) => {
+  if (!song) return { exitAt: Infinity, spread: 0, gone: slotBeats(k) * BEAT };
+  const words = [...song.main, ...(song.second || [])];
+  const said = Math.max(...words.map(([, beat, beats]) => (beat + beats) * BEAT));
+  const sungAt = song.main[0][1] * BEAT;
+  const nextAt = slotBeats(k) * BEAT + (SONG[(k + 1) % SONG.length]?.main[0][1] ?? 0.6) * BEAT;
+  const spread = Math.min(0.3, 0.012 * words.reduce((a, w) => a + w[0].length, 0));
+  const exitAt = Math.max(Math.min(said + 0.55, nextAt - LEAD - 0.15), sungAt + 0.3);
+  return { exitAt, spread, gone: exitAt + spread + LEAVE };
+});
+
 const lyricEl = document.querySelector('.lyric');
 const coverEl = document.querySelector('.cover');
-function lineBeats(k) { return LYRICS[k] ? 8 : 4; }
-function buildLine(text) {
-  lyricEl.replaceChildren();
-  const letters = [];
-  if (text == null) {
-    for (let k = 0; k < 3; k++) {
-      const d = document.createElement('span');
-      d.className = 'dot';
-      lyricEl.append(d);
-      letters.push({ el: d, at: 0.6 + k });           // the dots light one a beat
-    }
-    return letters;
-  }
-  // Each word gets beats by its length (at least half a beat), all sung within 5.5 beats; its
-  // letters light in turn across its share.
-  const words = text.split(' ');
-  const weight = words.map((w) => Math.max(w.length, 2.5));
-  const total = weight.reduce((a, b) => a + b, 0);
-  let at = 0.25;
-  words.forEach((w, wi) => {
-    const span = document.createElement('span');
-    span.className = 'w';
-    const share = 5.5 * weight[wi] / total;
-    [...w].forEach((ch, ci) => {
-      const l = document.createElement('span');
-      l.className = 'l';
-      l.textContent = ch;
-      span.append(l);
-      letters.push({ el: l, at: at + share * 0.8 * ci / Math.max(w.length, 1) });
-    });
-    lyricEl.append(span);
-    if (wi < words.length - 1) lyricEl.append(' ');
-    at += share;
-  });
-  return letters;
+
+// The glow of sung words: the album's liveliest colour, made bright; the second voice's, its other
+// colour when that's a different hue, otherwise blush. As the app's `LyricLook.colours`.
+function glowsOf([a, b]) {
+  const lift = (hex) => { const [h, s, v] = hsb(hex); return fromHsb(h, Math.min(s, 0.72), Math.max(v, 0.95)).map((c) => Math.round(c * 255)); };
+  const score = (hex) => { const [, s, v] = hsb(hex); return s * 0.7 + v * 0.3; };
+  const [m, o] = score(a) >= score(b) ? [a, b] : [b, a];
+  const apart = Math.abs(hsb(m)[0] - hsb(o)[0]);
+  return { main: lift(m), second: Math.min(apart, 1 - apart) > 0.08 && hsb(o)[1] > 0.18 ? lift(o) : [255, 189, 222] };
 }
+const rgba = ([r, g, b], a) => `rgba(${r}, ${g}, ${b}, ${clamp(a, 0, 1).toFixed(3)})`;
+
 const lyric = {
-  start: null, index: -1, letters: [], album: 0,
-  stop() { this.start = null; this.index = -1; },
-  update(time) {
-    if (!lyricEl) return;
-    if (this.start == null) this.start = Math.ceil(time / BEAT) * BEAT;   // begin on the next beat
-    let beats = (time - this.start) / BEAT;
-    const loop = LYRICS.reduce((a, _, k) => a + lineBeats(k), 0);
-    const round = Math.floor(Math.max(beats, 0) / loop);
-    beats -= round * loop;
-    let k = 0;
-    while (k < LYRICS.length - 1 && beats >= lineBeats(k)) { beats -= lineBeats(k); k++; }
-    const entry = round * LYRICS.length + k;
-    if (entry !== this.index) {
-      this.index = entry;
-      this.letters = buildLine(LYRICS[k]);
-      lyricEl.classList.remove('gone');
-      lyricEl.classList.add('coming');
-      void lyricEl.offsetWidth;
-      lyricEl.classList.remove('coming');
-      // A new "album" after each quiet part.
-      const album = Math.floor(entry / 3) % ALBUMS.length;
-      if (album !== this.album) { this.album = album; showCover(album); }
+  start: null, album: 0, colours: glowsOf(ALBUMS[0]), shown: new Map(), settled: false,
+
+  // Lays out part k (a line, or the quiet part's dots) in a layer of its own, and works out when
+  // each letter is sung and when the line goes, in seconds from the start of its part.
+  build(k) {
+    const song = SONG[k];
+    const root = document.createElement('span');
+    root.className = 'line';
+    const line = { k, root, letters: [], dots: [], ...TIMES[k] };
+    if (!song) {
+      const row = document.createElement('span');
+      row.className = 'voice main';
+      for (let d = 0; d < 3; d++) {
+        const el = document.createElement('span');
+        el.className = 'dot';
+        row.append(el);
+        line.dots.push(el);
+      }
+      root.append(row);
+      lyricEl.append(root);
+      return line;
     }
-    for (const l of this.letters) l.el.classList.toggle('on', beats >= l.at);
-    lyricEl.classList.toggle('gone', beats > lineBeats(k) - 0.7);
+    const mainCount = song.main.reduce((a, w) => a + w[0].length, 0);
+    const total = mainCount + (song.second || []).reduce((a, w) => a + w[0].length, 0);
+    const stagger = Math.min(0.012, 0.3 / Math.max(total, 1));
+    let order = 0;
+    const voice = (words, cls, appearFrom, first) => {
+      const row = document.createElement('span');
+      row.className = 'voice ' + cls;
+      words.forEach(([text, beat, beats, loud = 1, held = 0], wi) => {
+        const w = document.createElement('span');
+        w.className = 'w';
+        if (loud !== 1) w.style.fontSize = loud + 'em';
+        const t0 = beat * BEAT, t1 = (beat + beats) * BEAT, d = t1 - t0, n = text.length;
+        const slow = d / n >= 0.07 && d >= 0.3;               // filled letter by letter, or all at once
+        const fill = slow ? d * 0.85 : Math.min(0.12, d);
+        [...text].forEach((ch, c) => {
+          const el = document.createElement('span');
+          el.className = 'l';
+          el.textContent = ch;
+          w.append(el);
+          line.letters.push({
+            el, cls, start: t0 + fill * c / n, span: fill / n, end: t1, wordStart: t0, index: c, count: n,
+            held, quick: !slow, order, appear: appearFrom + stagger * (order - first),
+          });
+          order++;
+        });
+        row.append(w);
+        if (wi < words.length - 1) row.append(' ');
+      });
+      root.append(row);
+    };
+    voice(song.main, 'main', song.main[0][1] * BEAT - LEAD, 0);
+    const second = song.second || [];
+    voice(second, 'second', second.length ? second[0][1] * BEAT - LEAD : 0, mainCount);
+    lyricEl.append(root);
+    line.total = order;
+    return line;
   },
+
+  // The tallest part, so the words below never move when a line has a second voice or wraps.
+  reserve() {
+    if (!lyricEl) return;
+    this.clear();
+    lyricEl.style.minHeight = '';
+    let most = 0;
+    SONG.forEach((_, k) => { const l = this.build(k); most = Math.max(most, l.root.offsetHeight); l.root.remove(); });
+    lyricEl.style.minHeight = most + 'px';
+  },
+
+  clear() { for (const l of this.shown.values()) l.root.remove(); this.shown.clear(); },
+
+  setAlbum(album) {
+    this.album = album;
+    this.colours = glowsOf(ALBUMS[album]);
+    showCover(album);
+  },
+
+  stop() { this.start = null; this.settled = false; this.clear(); },
+
+  update(time) {
+    if (!lyricEl || this.pinned) return;
+    if (this.settled) { this.settled = false; this.clear(); }
+    if (this.start == null) this.start = Math.ceil(time / BEAT) * BEAT;   // begin on the next beat
+    const t = Math.max(time - this.start, 0);
+    const pass = Math.floor(t / PASS);
+    let k = SONG.length - 1;
+    while (k > 0 && t - pass * PASS < SLOT_AT[k]) k--;
+    const album = Math.floor((pass * SONG.length + k) / 3) % ALBUMS.length;   // a new "album" after each quiet part
+    if (album !== this.album) this.setAlbum(album);
+    this.show(t, Math.exp(-4 * ((t / BEAT) % 1)));
+  },
+
+  // Everything on show t seconds into the song: the part being sung, and the one before it while it
+  // is still drifting away.
+  show(t, pulse) {
+    const pass = Math.floor(t / PASS), inPass = t - pass * PASS;
+    let k = SONG.length - 1;
+    while (k > 0 && inPass < SLOT_AT[k]) k--;
+    const entry = pass * SONG.length + k, into = inPass - SLOT_AT[k];
+    const want = [[entry, k, into]];
+    const pk = (k + SONG.length - 1) % SONG.length, pt = into + slotBeats(pk) * BEAT;
+    if (entry > 0 && pt < TIMES[pk].gone) want.unshift([entry - 1, pk, pt]);
+    for (const [e, line] of this.shown) if (!want.some(([w]) => w === e)) { line.root.remove(); this.shown.delete(e); }
+    for (const [e, kk, tt] of want) {
+      let line = this.shown.get(e);
+      if (!line) {
+        line = this.build(kk);
+        this.shown.set(e, line);
+        // The part before stays underneath the one coming in.
+        if (e < entry) lyricEl.prepend(line.root);
+      }
+      this.draw(line, tt, pulse);
+    }
+  },
+
+  // How every letter of a line looks t seconds into its part, as the app's `LyricLook.state`.
+  draw(line, t, pulse, settled = false) {
+    const { main, second } = this.colours;
+    if (line.dots.length) {
+      const beats = t / BEAT;
+      const here = settled ? 1 : smooth(beats / 0.5) * (1 - smooth((beats - 3.3) / 0.6));
+      line.dots.forEach((el, d) => {
+        const lit = settled ? 1 : smooth((beats - 0.6 - d) / 0.6);
+        el.style.opacity = here.toFixed(3);
+        el.style.background = rgba([255, 236 + 19 * lit | 0, 244 + 11 * lit | 0], 0.2 + 0.8 * lit);
+        el.style.boxShadow = `0 0 0.5em ${rgba(main, 0.9 * lit * (0.85 + 0.15 * pulse))}`;
+      });
+      return;
+    }
+    for (const L of line.letters) {
+      const inA = settled ? 1 : smooth((t - L.appear) / RISE);
+      const delay = line.total > 1 ? line.spread * L.order / (line.total - 1) : 0;
+      const away = settled ? 0 : smooth((t - line.exitAt - delay) / LEAVE);
+      const fill = settled ? 1 : clamp((t - L.start) / L.span, 0, 1);
+      const lightUp = settled ? 1 : smooth((t - L.start) / 0.15);
+      const sing = settled ? 0.7 : lightUp * (1 - smooth((t - L.end) / 0.9));
+      const glow = sing * (0.85 + 0.15 * pulse);
+      const hold = settled ? 0 : L.held * smooth((t - L.wordStart) / 0.4) * (1 - smooth((t - L.end) / 0.35));
+      let swell = 1 + 0.05 * hold;
+      if (L.quick && !settled) {
+        const u = (t - L.wordStart) / 0.22;
+        if (u > 0 && u < 1) swell = Math.max(swell, 1 + 0.04 * Math.sin(Math.PI * u));
+      }
+      const half = (L.count - 1) / 2, step = Math.min(0.015, 0.05 / Math.max(half, 1));
+      const spread = (L.index - half) * step * hold;
+      const opacity = inA * (1 - away);
+      // Going, it keeps moving the way it came in: up, a little bigger, softening as it melts into
+      // light, its glow flaring in the album colour at its own brightness while the letter fades.
+      const lift = 0.6 * away, grow = 1 + 0.08 * away;
+      const flare = inA * lightUp * flareOf(away);
+      const glowing = fill > 0 ? Math.max(glow * opacity, flare) : 0;
+      const s = L.el.style;
+      s.transform = `translate(${spread.toFixed(4)}em, ${((1 - inA) * 0.4 - lift).toFixed(4)}em) scale(${(swell * grow).toFixed(4)})`;
+      const blur = (1 - inA) * 0.11 + away * 0.2;
+      s.filter = blur > 0.004 ? `blur(${blur.toFixed(3)}em)` : '';
+      s.color = rgba([255, 236 + 19 * fill | 0, 244 + 11 * fill | 0], (0.22 + 0.78 * fill) * opacity);
+      const tint = L.cls === 'second' ? second : main;
+      // The flare also gets a wider halo of its own, so it reads as light even as the letter fades.
+      s.textShadow = glowing > 0.01
+        ? `0 0 0.4em ${rgba(tint, 0.85 * glowing)}, 0 0 0.06em ${rgba([255, 255, 255], 0.5 * glow * opacity)}` +
+          (fill > 0 && flare > 0.01 ? `, 0 0 0.9em ${rgba(tint, 0.7 * flare)}` : '')
+        : 'none';
+    }
+  },
+
+  // Reduced motion: the first line, sung and still.
   still() {
-    if (!lyricEl || this.index === -2) return;
-    this.index = -2;
-    this.letters = buildLine(LYRICS[0]);
-    this.letters.forEach((l) => l.el.classList.add('on'));
-    lyricEl.classList.remove('gone', 'coming');
+    if (!lyricEl || this.settled) return;
+    this.clear();
+    const line = this.build(0);
+    this.shown.set(-2, line);
+    this.settled = true;
+    this.draw(line, 0, 0, true);
   },
 };
+if (lyricEl) {
+  // Lay out again when the width or the font changes, so the room kept fits the tallest part.
+  const relayout = () => { const was = lyric.settled; lyric.reserve(); lyric.settled = false; if (was) lyric.still(); };
+  lyric.reserve();
+  document.fonts?.ready.then(relayout);
+  // Only the room it's given matters, never its own words (a new line must not lay it all out again).
+  const row = lyricEl.parentElement;
+  let width = row.offsetWidth;
+  new ResizeObserver(() => {
+    if (row.offsetWidth === width) return;
+    width = row.offsetWidth;
+    relayout();
+  }).observe(row);
+}
 function showCover(k) {
   if (!coverEl) return;
   const [a, b] = ALBUMS[k];
@@ -496,7 +663,11 @@ async function main() {
   // For checking the page by hand: ?debug exposes the scene and a way to advance it frame by frame.
   if (new URLSearchParams(location.search).has('debug')) {
     window.vesper = {
-      v, where, SHOTS, SCENE,
+      v, where, SHOTS, SCENE, lyric,
+      // Line k of the made-up song (album a), t seconds in, as it would be drawn then.
+      // The lyric t seconds into the made-up song (album a), as it would be drawn then.
+      sing(t, a = 0) { lyric.pinned = true; if (lyric.album !== a) lyric.setAlbum(a); lyric.show(t, 0.5); },
+      unpin() { lyric.pinned = false; lyric.stop(); },
       run(seconds, fps = 60) { for (let k = 0; k < seconds * fps; k++) tick(performance.now(), 1 / fps); },
     };
   }
