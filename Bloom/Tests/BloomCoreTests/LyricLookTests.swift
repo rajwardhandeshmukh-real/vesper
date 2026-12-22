@@ -227,6 +227,30 @@ import CoreGraphics
         #expect(after < sounding / 10)
     }
 
+    @Test func aSaidLineBreaksIntoGlowingDust() throws {
+        let line = word("NO", loud: 1)                          // sung 10 to 10.5
+        func frame(_ t: Double) throws -> (px: [UInt8], w: Int, h: Int) {
+            try pixels(LyricLineView(line: line, time: t, exitAt: 13, spread: 0, scale: 1,
+                                     colours: (Color(red: 1, green: 0, blue: 0), .blue), pulse: 0)
+                .padding(.top, 150)
+                .frame(width: 900, height: 400, alignment: .topLeading)
+                .background(Color.black))
+        }
+        func red(_ r: (px: [UInt8], w: Int, h: Int)) -> [Int] {         // the row of every reddish pixel
+            stride(from: 0, to: r.px.count, by: 4).compactMap { i in
+                Int(r.px[i]) > 60 && Int(r.px[i]) > 2 * Int(r.px[i + 1]) + 20 ? i / 4 / r.w : nil
+            }
+        }
+        let still = try frame(12.5)
+        let top = try #require(stride(from: 0, to: still.px.count, by: 4)
+            .first { still.px[$0] > 190 && still.px[$0 + 1] > 190 && still.px[$0 + 2] > 190 }) / 4 / still.w
+        #expect(red(still).count < 10)
+        // Halfway through going, the letters' dust glows in the album colour, most of it above them.
+        let dust = red(try frame(13.45))
+        #expect(dust.count > 60)
+        #expect(dust.filter { $0 < top }.count * 2 > dust.count)
+    }
+
     @Test func litDotsGlowInTheSameColour() throws {
         let gap = Interlude.Gap(start: 0, end: 20)
         let view = Canvas { g, size in

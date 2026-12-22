@@ -182,8 +182,9 @@ enum LyricLook {
             return Speck(
                 x: width * hash(seed, 8) + (hash(seed, 9) - 0.5) * 2 * dustDrift * go,
                 y: 0.35 + 0.55 * hash(seed, 11) - up * go,
-                radius: speckSize * (0.7 + 0.6 * hash(seed, 12)) * (1 - 0.35 * u),
-                opacity: sin(.pi * u))
+                // Mostly fine and faint, a few bigger and brighter: dust of light, not confetti.
+                radius: speckSize * (0.5 + hash(seed, 12) * hash(seed, 12) * 1.1) * (1 - 0.35 * u),
+                opacity: sin(.pi * u) * (0.5 + 0.5 * hash(seed, 13)))
         }
     }
 

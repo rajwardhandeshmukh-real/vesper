@@ -55,8 +55,10 @@ when chosen in System Settings.
   each line's length and pace; then plain lyrics spread over the song; then Music's own lyrics.
   Instrumental and karaoke versions get none. Lyrics arrive about a second after the song starts.
 - **Lyrics view:** one line at a time, never a scrolling list. The letters of a line rise into place one
-  after another just before it is sung; once it has been said they fall away like petals (each drifts,
-  turns and fades its own way, in the order they were sung) while the next line rises in. Letters start
+  after another just before it is sung; once it has been said each letter, in the order they were sung,
+  softens and fades where it stands as it breaks into a few specks of glowing dust in the album's colour
+  (mostly fine and faint, a few brighter), which float up and aside, each its own way, and fade, while
+  the next line rises in. (Falling like petals was tried first; the user preferred the dust.) Letters start
   dim, and the light fills each one smoothly from left to right: a slow, held word fills letter by
   letter across the time the singer holds it, swelling a little with its letters parting slightly; a
   quick word snaps in. Sung letters glow in the album's liveliest colour (rose when the cover has none),

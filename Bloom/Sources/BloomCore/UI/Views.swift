@@ -807,7 +807,7 @@ struct LyricLineView: View {
             .foregroundStyle(.white)
             .lineSpacing(size * 0.1)
             .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
-                                           pulse: pulse, scale: scale))
+                                           pulse: pulse, scale: scale, size: size))
             .fixedSize(horizontal: false, vertical: true)
             .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
     }
@@ -835,6 +835,8 @@ struct SungTextRenderer: TextRenderer {
     var glow: Color
     var pulse: Double
     var scale: CGFloat
+    /// The voice's font size before louder words are made bigger.
+    var size: CGFloat
     /// A voice is drawn in three layers, in this order: the dark shadow of its letters (so they read
     /// on any background), the glow of those being sung, and the letters themselves, once. So the
     /// shadow never dims the glow, and the glow never tints or thickens the letters.
@@ -846,7 +848,8 @@ struct SungTextRenderer: TextRenderer {
     /// Room round the text for the shadow, the glow, letters rising in and their dust floating up.
     var displayPadding: EdgeInsets {
         let p = 40 * scale
-        return EdgeInsets(top: p, leading: p, bottom: p + LyricLook.rise * scale, trailing: p)
+        let dust = (LyricLook.dustRiseMost + 0.3) * Voices.loudest * size     // over the loudest word
+        return EdgeInsets(top: p + dust, leading: p, bottom: p + LyricLook.rise * scale, trailing: p)
     }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
@@ -855,6 +858,7 @@ struct SungTextRenderer: TextRenderer {
         shade.addFilter(.shadow(color: .black.opacity(0.55), radius: 16 * scale, options: .shadowOnly))
         shade.drawLayer { l in letters(layout, in: l, pass: .letters) }
         letters(layout, in: ctx, pass: .glow)
+        dust(layout, in: ctx)
         // The letters, then the grain laid over exactly them.
         let area = layout.reduce(CGRect.null) { $0.union($1.typographicBounds.rect) }
         guard !area.isNull else { return }
@@ -865,6 +869,46 @@ struct SungTextRenderer: TextRenderer {
             l.fill(Path(CGRect(x: area.minX - pad.leading, y: area.minY - pad.top,
                                width: area.width + pad.leading + pad.trailing,
                                height: area.height + pad.top + pad.bottom)), with: Self.grain)
+        }
+    }
+
+    /// The dust of every letter going (`LyricLook.dust`): each speck a bright heart of the glow colour
+    /// in a soft halo of it. Two layers for the whole line, however many specks: never a filter a speck.
+    private func dust(_ layout: Text.Layout, in ctx: GraphicsContext) {
+        guard time > exitAt, time < exitAt + spread + LyricStage.leave else { return }
+        let sc = Double(scale)
+        var specks: [(at: CGPoint, r: Double, opacity: Double)] = []
+        for line in layout {
+            for run in line {
+                guard let lt = run[LetterTime.self] else { continue }
+                let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse)
+                guard st.away > 0, st.away < 1 else { continue }
+                let b = run.typographicBounds.rect
+                let em = Double(b.height) / 1.25
+                let x0 = Double(b.minX) + st.spread * em, y0 = Double(b.minY) + st.dy * sc
+                for sp in LyricLook.dust(lt, away: st.away, width: Double(b.width) / em) where sp.opacity > 0.01 {
+                    specks.append((CGPoint(x: x0 + sp.x * em, y: y0 + sp.y * em), sp.radius * em, sp.opacity))
+                }
+            }
+        }
+        guard !specks.isEmpty else { return }
+        func disc(_ p: CGPoint, _ r: Double) -> Path { Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
+        var halo = ctx
+        halo.addFilter(.blur(radius: 0.05 * size))
+        halo.drawLayer { l in
+            for s in specks {
+                var d = l
+                d.opacity = 0.6 * s.opacity
+                d.fill(disc(s.at, 2.6 * s.r), with: .color(glow))
+            }
+        }
+        let heart = glow.mix(with: .white, by: 0.55)
+        ctx.drawLayer { l in
+            for s in specks {
+                var d = l
+                d.opacity = s.opacity
+                d.fill(disc(s.at, s.r), with: .color(heart))
+            }
         }
     }
 

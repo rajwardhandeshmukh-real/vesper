@@ -215,7 +215,8 @@ if args.count > 2, args[1] == "--lyrics" {
     ]
     let moments: [(String, Double)] = [
         ("1_rising_in", 9.78), ("2_held_note", 12.6), ("3_second_voice_in", 14.35), ("4_all_sung", 15.6),
-        ("5_falling_and_rising", 16.6), ("6_shout", 18.9), ("7_chorus", 23.6), ("8_long_line", 30.2),
+        ("5_dust_a", 16.35), ("5_dust_b", 16.6), ("5_dust_c", 16.85), ("5_dust_d", 17.1),
+        ("6_shout", 18.9), ("7_chorus", 23.6), ("7_dust", 25.2), ("8_long_line", 30.2),
         ("9_stretched", 51.2),
     ]
     for (name, pal) in palettes {
