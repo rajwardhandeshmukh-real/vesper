@@ -67,10 +67,10 @@ public enum Interlude {
     // MARK: Drawing
 
     /// Three dots in the lyrics' own look: the same matte paper, dim like a letter not yet sung, and
-    /// lit with the same rose glow as a sung one. They breathe while dim, swell a little on the beat
-    /// once lit, and leave the way a sung line does: rising a little as they fade.
+    /// lit with the same glow as a sung one (the album's colour). They breathe while dim, swell a
+    /// little on the beat once lit, and rise a little as they fade.
     static func draw(_ g: inout GraphicsContext, size: CGSize, gap: Gap, time t: Double,
-                     pulse: Double, scale: CGFloat) {
+                     pulse: Double, scale: CGFloat, glow: Color = Palette2.rose) {
         let s = Double(scale)
         let shown = LyricStage.smooth((t - gap.start) / appear)
         let leave = LyricStage.smooth((t - (gap.end - 0.45)) / 0.75)
@@ -86,7 +86,7 @@ public enum Interlude {
             var c = g
             c.opacity = shown * (1 - leave) * (0.2 + 0.8 * lit)
             if lit > 0.02 {
-                c.addFilter(.shadow(color: Palette2.rose.opacity((0.8 + 0.2 * pulse) * lit), radius: (10 + 4 * pulse) * s))
+                c.addFilter(.shadow(color: glow.opacity((0.8 + 0.2 * pulse) * lit), radius: (10 + 4 * pulse) * s))
                 c.addFilter(.shadow(color: .white.opacity(0.35 * lit), radius: 2.5 * s))
             }
             c.fill(Path(ellipseIn: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)), with: paper)
@@ -104,8 +104,9 @@ public struct InterludeDots: View {
     public var body: some View {
         if let gap = Interlude.gap(at: time, in: model.shownLyrics, duration: model.duration) {
             let pulse = Interlude.beatPulse(at: time, beats: model.rhythm?.beats ?? [])
+            let glow = LyricLook.colours(model.palette).main.color      // the glow of a sung letter
             Canvas { g, size in
-                Interlude.draw(&g, size: size, gap: gap, time: time, pulse: pulse, scale: scale)
+                Interlude.draw(&g, size: size, gap: gap, time: time, pulse: pulse, scale: scale, glow: glow)
             }
             .allowsHitTesting(false)
         }

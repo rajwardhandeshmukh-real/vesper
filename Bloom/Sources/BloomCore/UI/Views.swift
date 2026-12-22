@@ -595,11 +595,13 @@ public struct LyricsView: View {
                 if !model.lyricsLoading {
                     InterludeDots(model: model, time: t, scale: scale)
                 }
+                // Each letter rises in, is lit and falls away by itself (see `LyricLook`).
+                let glow = LyricLook.colours(model.palette)
+                let pulse = Interlude.beatPulse(at: t, beats: model.rhythm?.beats ?? [])
                 ForEach(LyricStage.stages(at: t, in: lines), id: \.index) { st in
-                    LyricLineView(line: lines[st.index], time: t, scale: scale)
-                        .opacity(st.enter * (1 - st.exit))
-                        .offset(y: (1 - st.enter) * 30 * scale - st.exit * 24 * scale)
-                        .blur(radius: (1 - st.enter) * 5 + st.exit * 6)
+                    LyricLineView(line: lines[st.index], time: t, exitAt: st.exitAt,
+                                  spread: LyricStage.leaveSpread(lines[st.index]), scale: scale,
+                                  colours: (glow.main.color, glow.second.color), pulse: pulse)
                 }
                 if lines.isEmpty, !model.title.isEmpty, model.lyricsLoading {
                     Text("Finding the words…")
@@ -670,63 +672,121 @@ enum LyricStage {
     }
 }
 
+/// One sung line: the main voice in the serif, each word as big as it is loud, and under it, smaller
+/// and in italics, the second voice. Every letter is drawn by `SungTextRenderer`.
 struct LyricLineView: View {
     let line: LyricLine
     let time: Double
+    /// When the line starts falling away, and over how long its letters go.
+    let exitAt: Double
+    let spread: Double
     let scale: CGFloat
+    /// The glow of the main voice and of the second voice.
+    let colours: (main: Color, second: Color)
+    /// The beat's glow, 0 … 1.
+    let pulse: Double
 
     private static let matte = ImagePaint(image: Image(nsImage: Grain.image), scale: 0.5)
+    /// The second voice against the main one.
+    static let second = 0.56
 
     var body: some View {
-        let size = (line.text.count > 44 ? 42 : 52) * scale
-        Self.text(for: line)
-            .font(.system(size: size, weight: .medium, design: .serif))
-            .foregroundStyle(Self.matte)
-            .lineSpacing(size * 0.1)
-            .textRenderer(SungTextRenderer(time: time, glow: Palette2.rose, scale: scale))
-            .fixedSize(horizontal: false, vertical: true)
-            .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
-            .shadow(color: .black.opacity(0.55), radius: 16 * scale)
+        let parts = LyricLook.letters(for: line)
+        let base = (line.text.count > 44 ? 42 : 52) * scale
+        VStack(alignment: .leading, spacing: 6 * scale) {
+            if !parts.main.isEmpty {
+                voice(parts.main, size: base, italic: false, glow: colours.main)
+            }
+            if !parts.backing.isEmpty {
+                voice(parts.backing, size: base * Self.second, italic: true, glow: colours.second)
+            }
+        }
+        .shadow(color: .black.opacity(0.55), radius: 16 * scale)
     }
 
-    /// The line as one Text, every letter tagged with when it is sung. Slow words light up letter by
-    /// letter across the time the singer holds them; quick words light up together.
-    static func text(for line: LyricLine) -> Text {
+    private func voice(_ letters: [SungLetter], size: CGFloat, italic: Bool, glow: Color) -> some View {
+        Self.text(letters, size: size, italic: italic)
+            .foregroundStyle(Self.matte)
+            .lineSpacing(size * 0.1)
+            .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
+                                           pulse: pulse, scale: scale))
+            .fixedSize(horizontal: false, vertical: true)
+            .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
+    }
+
+    /// The letters as one Text, each tagged with when it is sung and set as big as its word is loud.
+    static func text(_ letters: [SungLetter], size: CGFloat, italic: Bool) -> Text {
         var out = Text("")
-        for l in letters(for: line) {
-            out = out + (l.time.map { Text(l.text).customAttribute($0) } ?? Text(l.text))
+        for l in letters {
+            var font = Font.system(size: size * l.size, weight: italic ? .regular : .medium, design: .serif)
+            if italic { font = font.italic() }
+            let t = Text(l.text).font(font)
+            out = out + (l.time.map { t.customAttribute($0) } ?? t)
         }
         return out
     }
 
-    /// Every letter of the line with when it is sung (spaces have no time).
+    /// Every letter of the main voice with when it is sung (spaces have no time).
     static func letters(for line: LyricLine) -> [(text: String, time: LetterTime?)] {
         LyricLook.letters(for: line).main.map { ($0.text, $0.time) }
     }
 }
 
-/// Draws each letter dim until it is sung, then fades it up with a soft rose glow that lingers while
-/// the word is being sung and dies away after it.
+/// Draws each letter as `LyricLook` says: dim until it is sung, then filled with light from the left
+/// as it is sung, glowing in the album's colour while its word sounds (a little more on the beat),
+/// swelling on a held note, rising in and falling away.
 struct SungTextRenderer: TextRenderer {
     var time: Double
+    var exitAt: Double
+    var spread: Double
     var glow: Color
+    var pulse: Double
     var scale: CGFloat
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        let sc = Double(scale)
         for line in layout {
             for run in line {
-                guard let lt = run[LetterTime.self] else { ctx.draw(run); continue }
-                let p = LyricStage.smooth((time - lt.start) / lt.span)
-                let sing = LyricStage.smooth((time - lt.start) / (lt.span * 0.6))
-                    * (1 - LyricStage.smooth((time - lt.end) / 0.9))
+                guard let lt = run[LetterTime.self] else { continue }          // the spaces
+                let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse)
+                guard st.opacity > 0.002 else { continue }
+                let b = run.typographicBounds.rect
+                let em = Double(b.height) / 1.25                                // about the font size
                 var c = ctx
-                c.opacity = 0.2 + 0.8 * p
-                c.translateBy(x: 0, y: (1 - p) * 4 * scale)
-                if sing > 0.02 {
-                    c.addFilter(.shadow(color: glow.opacity(0.8 * sing), radius: 10 * scale))
-                    c.addFilter(.shadow(color: .white.opacity(0.35 * sing), radius: 2.5 * scale))
+                c.opacity = st.opacity
+                if st.blur > 0.05 { c.addFilter(.blur(radius: st.blur * sc)) }
+                // Move, turn and swell the letter about its middle.
+                c.translateBy(x: b.midX + st.dx * sc + st.spread * em, y: b.midY + st.dy * sc)
+                c.rotate(by: .radians(st.turn))
+                c.scaleBy(x: st.swell, y: st.swell)
+                c.translateBy(x: -b.midX, y: -b.midY)
+                if st.fill < 1 {
+                    var dim = c
+                    dim.opacity = st.opacity * LyricLook.dim
+                    dim.draw(run)
                 }
-                c.draw(run)
+                guard st.fill > 0 else { continue }
+                var lit = c
+                if st.glow > 0.01 {
+                    lit.addFilter(.shadow(color: glow.opacity(0.8 * st.glow), radius: (10 + 4 * pulse) * sc))
+                    lit.addFilter(.shadow(color: .white.opacity(0.35 * st.glow), radius: 2.5 * sc))
+                }
+                if st.fill < 1 {
+                    // The light's edge, soft, moving left to right across the letter.
+                    let feather = 0.35 * em
+                    let edge = Double(b.minX) - feather + (Double(b.width) + feather) * st.fill
+                    let pad = 40 * sc
+                    lit.clipToLayer { m in
+                        let top = Double(b.minY) - pad, h = Double(b.height) + 2 * pad
+                        m.fill(Path(CGRect(x: Double(b.minX) - pad, y: top, width: edge - Double(b.minX) + pad, height: h)),
+                               with: .color(.white))
+                        m.fill(Path(CGRect(x: edge, y: top, width: feather, height: h)),
+                               with: .linearGradient(Gradient(colors: [.white, .white.opacity(0)]),
+                                                     startPoint: CGPoint(x: edge, y: 0),
+                                                     endPoint: CGPoint(x: edge + feather, y: 0)))
+                    }
+                }
+                lit.draw(run)
             }
         }
     }

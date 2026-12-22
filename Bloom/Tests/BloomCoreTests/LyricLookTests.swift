@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import SwiftUI
+import CoreGraphics
 @testable import BloomCore
 
 /// How each letter of a line looks at each moment: lit by a wipe, swelled while held, raised in and let
@@ -133,5 +135,76 @@ import Foundation
         let two = LyricLook.colours([RGB(hex: 0xD32F2F), RGB(hex: 0x1976D2)])
         let d = abs(two.main.hsb.h - two.second.hsb.h)
         #expect(min(d, 1 - d) > 0.2)
+    }
+}
+
+/// The lyrics view as drawn: louder words really are bigger, and the second voice sits smaller under
+/// the line.
+@MainActor @Suite struct LyricRenderTests {
+    /// Rows and columns of bright (lit, white) pixels in a render of `line` once it has all been sung.
+    func render(_ line: LyricLine, at t: Double) throws -> (rows: [Int], cols: [Int], width: Int) {
+        let view = LyricLineView(line: line, time: t, exitAt: .infinity, spread: 0, scale: 1,
+                                 colours: (.pink, .blue), pulse: 0)
+            .frame(width: 900, height: 400, alignment: .topLeading)
+            .background(Color.black)
+        let r = ImageRenderer(content: view)
+        r.scale = 1
+        let img = try #require(r.cgImage)
+        let w = img.width, h = img.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var rows: [Int] = [], cols = Set<Int>()
+        for y in 0..<h {
+            var any = false
+            for x in 0..<w {
+                let i = (y * w + x) * 4
+                if px[i] > 190, px[i + 1] > 190, px[i + 2] > 190 { any = true; cols.insert(x) }
+            }
+            if any { rows.append(y) }
+        }
+        return (rows, cols.sorted(), w)
+    }
+
+    /// Runs of consecutive rows (bands of text).
+    func bands(_ rows: [Int]) -> [ClosedRange<Int>] {
+        var out: [ClosedRange<Int>] = []
+        for r in rows {
+            if let last = out.last, r <= last.upperBound + 2 { out[out.count - 1] = last.lowerBound...r } else { out.append(r...r) }
+        }
+        return out
+    }
+
+    func word(_ text: String, loud: Double) -> LyricLine {
+        LyricLine(time: 10, text: text, end: 10.6, words: [LyricWord(text: text, time: 10, end: 10.5, loud: loud)])
+    }
+
+    @Test func aLouderWordIsDrawnBigger() throws {
+        let normal = try render(word("NO", loud: 1), at: 12)
+        let loud = try render(word("NO", loud: 1.3), at: 12)
+        let hn = Double(try #require(normal.rows.last) - normal.rows[0])
+        let hl = Double(try #require(loud.rows.last) - loud.rows[0])
+        #expect(hn > 20)
+        #expect(hl >= hn * 1.15)
+        #expect(Double(loud.cols.count) >= Double(normal.cols.count) * 1.15)
+    }
+
+    @Test func theSecondVoiceSitsSmallerUnderTheLine() throws {
+        let line = Voices.prepare(LRC.timed(LRC.parse("[00:10.00]Here we go (far away)\n[00:30.00]Later")))[0]
+        #expect(!line.backing.isEmpty)
+        let r = try render(line, at: 14)
+        let b = bands(r.rows)
+        #expect(b.count == 2)
+        guard b.count == 2 else { return }
+        #expect(b[1].lowerBound > b[0].upperBound)
+        #expect(Double(b[1].count) < 0.7 * Double(b[0].count))
+    }
+
+    @Test func unsungLettersAreDim() throws {
+        let line = word("NO", loud: 1)
+        #expect(try render(line, at: 9.9).rows.isEmpty)        // not yet lit: dim, never bright
+        #expect(try !render(line, at: 12).rows.isEmpty)
     }
 }
