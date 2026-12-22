@@ -6,6 +6,8 @@ All notable changes to Vesper. Versions follow [semantic versioning](https://sem
 
 Lyrics on time, and in every language; and every flower stands on a stem of its own.
 
+![A rose, a lily, a lotus and a cosmos on their new stems](https://raw.githubusercontent.com/rajwardhandeshmukh-real/vesper/main/docs/screenshots/stems.jpg)
+
 - **Fixed: lyrics that came late.** Many songs have two timings: one tapped in by a person, one worked out
   by a program. Vesper always took the program's, which could be seconds late. It now compares every
   timing of a song and takes the one that people agree on and that keeps time through the repeats.
