@@ -2,7 +2,9 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.1.2 — 2026-12-22
+
+Pause whenever you like: the lyrics settle.
 
 - **Fixed: lines left half faded in a pause.** Pausing as one line went and the next came in froze both on
   top of each other. The fade now finishes, the line you're on stays, and its light waits where the singer
