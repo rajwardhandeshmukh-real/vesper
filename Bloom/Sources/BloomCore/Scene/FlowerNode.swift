@@ -22,6 +22,7 @@ public final class FlowerNode: SCNNode {
     let colors: FlowerColors
     let plan: FlowerPlan
     let words: SCNMaterial
+    private let crowd: Float
     /// The stem's tube: the same words, drawn from outside only.
     let stemWords: SCNMaterial
     /// The leaves': as the petals', lit on their own.
@@ -41,11 +42,15 @@ public final class FlowerNode: SCNNode {
         self.genome = genome
         self.colors = colors
         self.plan = FlowerPlan.make(genome)
-        self.words = WordTexture.glowMaterial(image)
+        self.crowd = Self.crowd(plan)
+        self.words = WordTexture.glowMaterial(image, gain: 5.2, hot: 1.6, rim: -0.8)
         self.stemWords = WordTexture.glowMaterial(image, solid: true)
         stemWords.setValue(NSNumber(value: Float(1)), forKey: "tube")
         self.leafWords = WordTexture.independent(words)
+        leafWords.setValue(NSNumber(value: Float(0)), forKey: "rim")
+        leafWords.setValue(NSNumber(value: Float(3.7)), forKey: "gain")
         super.init()
+        words.setValue(NSNumber(value: 5.2 - 1.8 * crowd - 0.9 * smoothstep(10.5, 13, Self.layers(plan))), forKey: "gain")
         headPivot.simdOrientation = Self.headTurn(plan)
         addChildNode(headPivot)
         headPivot.addChildNode(spinNode)
@@ -95,6 +100,16 @@ public final class FlowerNode: SCNNode {
             return v
         }
 
+        /// How far apart the rows of words lie there: 1 along the top of the petal, less and less where
+        /// they turn down along its sides and run together.
+        func rowGap(_ a: Float) -> Float {
+            let r = radius(a), e: Float = 0.01
+            guard r > 0.001 else { return 0 }
+            let slope = (radius(min(a + e, 1)) - radius(max(a - e, -1))) / (min(a + e, 1) - max(a - e, -1))
+            let lean = slope / (r * sp.spread)
+            return r / sqrt(1 + lean * lean)
+        }
+
         private func midline(_ t: Float) -> (Float, Float, Float) {
             let x = min(max(t, 0), 1) * Float(Self.steps)
             let i = min(Int(x), Self.steps - 1), f = x - Float(i)
@@ -140,7 +155,13 @@ public final class FlowerNode: SCNNode {
         let k = Self.k, L = sp.length
         mb.surface(rows: rows, cols: cols, twoSided: false, thickness: 0, position: { u, v in
             surf.point(0.04 + 0.96 * u, v)
-        }, color: { u, v in color(0.04 + 0.96 * u, v) }, uv: { u, v, _ in
+        }, color: { u, v in
+            // Along the sides, where the rows all run together into the base, the words fade out instead of
+            // being squeezed into long bright streaks.
+            var c = color(0.04 + 0.96 * u, v)
+            c.w = smoothstep(0.14, 0.4, surf.rowGap(v))
+            return c
+        }, uv: { u, v, _ in
             let s = 0.04 + 0.96 * u
             return SIMD2(s * L * surf.arcLength(v) * k + uOffset, -s * L * k + vOffset)
         })
@@ -148,21 +169,51 @@ public final class FlowerNode: SCNNode {
 
     // MARK: Petals
 
+    /// A petal's colour, made light enough to glow: as bright as its hue can be, and the blues, which hardly
+    /// shine to the eye even then, brighter still and a touch paler. The hue stays the album's.
+    static func lifted(_ c: SIMD3<Float>) -> SIMD3<Float> {
+        let top = max(c.max(), 0.01), vivid = c / top * max(top, 0.92)
+        let blue = max(vivid.z - max(vivid.x, vivid.y), 0)
+        return mixc(vivid, SIMD3(0.75, 0.9, 1), min(blue * 0.45, 0.24)) * (1 + 0.3 * blue)
+    }
+
+    /// How much of its light a colour keeps in a crowded bloom: yellows, greens and pale blues look far
+    /// brighter than reds and violets, and would burn out to white where petals overlap.
+    static func even(_ c: SIMD3<Float>) -> Float {
+        min(sqrt(0.42 / max(simd_dot(c, SIMD3(0.3, 0.59, 0.11)), 0.01)), 1)
+    }
+
+    /// How crowded a bloom is: 0 for an open one, whose petals hardly overlap … 1 for one that is all layers
+    /// (a full rose). Petals behind petals add up their light, so in a crowd each gives a little less, and
+    /// the ones behind less still.
+    static func crowd(_ plan: FlowerPlan) -> Float { smoothstep(1.5, 5, layers(plan)) }
+    /// How many petals deep the bloom is, on average.
+    static func layers(_ plan: FlowerPlan) -> Float {
+        let reach = plan.petals.map(\.length).max() ?? 1
+        return plan.petals.reduce(0) { $0 + $1.spread * $1.length * $1.length } / (.pi * reach * reach)
+    }
+
     private func buildPetals() {
         var rng = SplitMix64(seed: genome.seed ^ 0x9E7A1)
         let outer = colors.band.simd, heart = colors.inner.simd
         let white = SIMD3<Float>(1, 0.96, 0.98)
         for sp in plan.petals {
-            let vary = rng.range(0.85, 1.12)
-            let base = mixc(outer, heart, pow(sp.depth, 0.8))
+            let shade = rng.range(0.85, 1.12)
+            let base = Self.lifted(mixc(outer, heart, pow(sp.depth, 0.8)))
+            let vary = shade * (1 - max(crowd, 0.4) * (1 - Self.even(base)))
             let seed = rng.range(0, 100)
             var mb = MeshBuilder()
-            Self.addSurface(&mb, sp, uOffset: rng.range(0, 1), vOffset: rng.range(0, 1)) { s, a in
-                var c = base * (0.32 + 0.68 * smoothstep(0, 0.8, s))
+            let glow = mixc(Self.lifted(heart), white, 0.2) * 1.15
+            Self.addSurface(&mb, sp, cols: 36, uOffset: rng.range(0, 1), vOffset: rng.range(0, 1)) { s, a in
+                var c = base * (0.5 + 0.5 * smoothstep(0, 0.75, s))
+                // Light wells up from the heart, and fine veins carry it out towards the rim.
+                c = mixc(c, glow, 0.5 * (1 - 0.7 * sp.depth) * exp(-pow(s / 0.24, 2)))
+                let vein = max(exp(-pow(a / 0.05, 2)), 0.6 * pow(max(cos(a * 4 * 2 * .pi), 0), 6))
+                c *= 1 + 0.55 * vein * smoothstep(1.0, 0.3, 1.1 - s) * (1 - smoothstep(0.75, 0.98, s))
                 // Bright, glowing rim — the petal's outline is what you read first.
                 let rim = smoothstep(0.86, 1.0, s)
-                c *= (1 - 0.35 * sp.depth) * vary
-                c = mixc(c, mixc(base, white, 0.6) * 1.35, rim * 0.85)
+                c *= (1 - (0.45 + 0.2 * crowd) * sp.depth) * vary
+                c = mixc(c, mixc(base, white, 0.6 - 0.4 * sp.depth) * (1.35 - 0.35 * sp.depth), rim * (0.9 - 0.4 * sp.depth))
                 if sp.spots > 0, s < 0.62, s > 0.12, hash2(floor(s * 34), floor(a * 16), seed) > 0.84 { c *= 0.3 }
                 return lin(c)
             }
@@ -340,12 +391,21 @@ public final class FlowerNode: SCNNode {
     /// Extra glow on the beat, the band of light sweeping up on each beat, and the launch reveal
     /// front (world heights).
     func setGlow(pulse: Float, reveal: Float, wave: Float = 0, waveY: Float = -100) {
-        for (m, lift) in [(words, 1), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
+        for (m, lift) in [(words, 1 - 0.75 * crowd), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
             m.setValue(NSNumber(value: pulse * lift), forKey: "pulse")
             m.setValue(NSNumber(value: reveal), forKey: "reveal")
             m.setValue(NSNumber(value: wave), forKey: "wave")
             m.setValue(NSNumber(value: waveY), forKey: "waveY")
         }
+    }
+
+    /// Where the bloom is in `view` (the camera's world transform, inverted): its front petals stand out
+    /// brighter from the ones behind.
+    func setDepth(view: simd_float4x4) {
+        let at = view * SIMD4(headPivot.simdWorldPosition, 1)
+        let reach = (2.0 - 1.4 * crowd) * simd_length(headPivot.simdWorldTransform.columns.0)
+        words.setValue(NSNumber(value: at.z), forKey: "midZ")
+        words.setValue(NSNumber(value: reach), forKey: "deep")
     }
 
     // MARK: Shedding

@@ -80,6 +80,16 @@ public struct RootView: View {
                         .allowsHitTesting(playing)
                 }
 
+                // Zoomed in: the way back to the normal view, bottom right (above the controls while riding,
+                // when they have that corner).
+                if model.onCommand != nil, model.zoomed, playing {
+                    RecenterButton(accent: TransportBar.accent(model.palette), scale: scale) { model.scene.resetView() }
+                        .padding(.trailing, 34 * scale)
+                        .padding(.bottom, (model.riding ? 94 : 30) * scale)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .transition(.opacity.combined(with: .offset(y: 8 * scale)))
+                }
+
                 if let hint = model.statusHint {
                     Text(hint)
                         .font(.system(size: 14 * scale, weight: .regular, design: .serif).italic())
@@ -1149,24 +1159,13 @@ final class SceneDriver: NSObject, SCNSceneRendererDelegate {
 
     init(scene: BloomScene) { self.scene = scene }
 
-    /// The scene's own clock. Frames reach the screen at a steady rate, but this callback's timing
-    /// wobbles by a few milliseconds; stepping the motion by the raw gaps would make it judder. So the
-    /// step follows the average frame time, and any drift from real time is caught up gently.
-    private var clock: TimeInterval = 0
-    private var step = 1.0 / 60
+    private var clock = FrameClock()
     private var jitter: [Double] = []
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         let raw = last == 0 ? 1.0 / 60 : time - last
         last = time
-        if clock == 0 { clock = time - raw }
-        step += (min(max(raw, 0.002), 0.1) - step) * 0.08
-        var dt = step
-        let behind = time - (clock + dt)
-        if abs(behind) > 0.25 { dt = raw } else { dt += behind * 0.08 }   // a long stall: just catch up
-        dt = max(dt, 0)
-        clock += dt
-        scene.tick(dt: Float(dt))
+        scene.tick(dt: Float(clock.step(at: time)))
         frames += 1
         worst = max(worst, raw)
         jitter.append(raw)
@@ -1211,7 +1210,8 @@ public struct TransportBar: View {
         }
         .padding(.horizontal, 24 * scale)
         .padding(.vertical, 8 * scale)
-        .background(Capsule().fill(Color.black.opacity(0.26)).blur(radius: 20 * scale))
+        // A soft shade, no box; deeper when zoomed in, with bright petals right behind.
+        .background(Capsule().fill(Color.black.opacity(model.zoomed && !model.riding ? 0.62 : 0.26)).blur(radius: 20 * scale))
         .animation(.easeInOut(duration: 0.25), value: model.shuffle)
         .animation(.easeInOut(duration: 0.25), value: model.repeatMode)
     }
@@ -1300,6 +1300,38 @@ struct GlyphButton: View {
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+/// Glides back to the normal view. Shown only while zoomed in or riding a dragon.
+struct RecenterButton: View {
+    let accent: Color
+    let scale: CGFloat
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9 * scale) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: max(17 * scale, 14), weight: .light))
+                Text("Recenter")
+                    .font(.system(size: max(15 * scale, 12), weight: .regular, design: .serif))
+            }
+            .foregroundStyle(.white.opacity(hover ? 1 : 0.92))
+            .shadow(color: accent.opacity(hover ? 0.95 : 0.4), radius: 8 * scale)
+            .shadow(color: .black.opacity(0.5), radius: 6 * scale)
+            .padding(.horizontal, 14 * scale)
+            .frame(minHeight: max(36 * scale, 28))
+            .contentShape(Rectangle())
+            .scaleEffect(hover ? 1.04 : 1)
+        }
+        .buttonStyle(PressStyle())
+        // A soft shade, no box: it has to be found over bright petals.
+        .background(Capsule().fill(Color.black.opacity(0.78)).padding(.horizontal, -8 * scale).blur(radius: 13 * scale))
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .help("Back to the normal view (⌘0)")
+        .accessibilityLabel("Recenter the view")
     }
 }
 

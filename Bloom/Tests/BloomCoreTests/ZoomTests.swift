@@ -69,6 +69,28 @@ import AppKit
         b.frame(dt: 1 / 30)
         #expect(b.isZoomed)
     }
+
+    /// The Recenter button shows while the view is zoomed in, and pressing it brings the normal view back.
+    @MainActor @Test func theRecenterButtonComesAndGoesWithTheZoom() async throws {
+        let model = NowPlayingModel(), b = model.scene
+        b.playsIntro = false
+        b.show(genome: FlowerGenome.from(title: "Zoom Test"), palette: Palette.fallback(seed: 5))
+        func run(_ frames: Int) async throws {
+            for _ in 0..<frames { b.frame(dt: 1 / 30) }
+            try await Task.sleep(for: .milliseconds(30))               // the scene tells the screen on the main thread
+        }
+        try await run(60)
+        let home = b.cameraNode.simdWorldTransform
+        #expect(!model.zoomed)
+        b.zoom(by: 3, at: .zero, aspect: 1400 / 860)
+        try await run(30)
+        #expect(model.zoomed)
+        b.resetView()
+        try await run(2)
+        #expect(!model.zoomed, "it goes as soon as the view is on its way back")
+        try await run(150)
+        #expect(simd_distance(b.cameraNode.simdWorldTransform.columns.3, home.columns.3) < 0.15)
+    }
 }
 
 @Suite struct TapAndRideTests {

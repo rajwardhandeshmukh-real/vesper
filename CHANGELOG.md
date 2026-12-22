@@ -2,6 +2,22 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+More glow, better dragons and flowers, and a way back from a zoom.
+
+- **More glow.** The flower and the dragons shine clearly brighter, with a wider, softer halo. Dark and blue
+  albums make a glowing flower too, and even a full rose keeps its words on the strongest beat.
+- **Better dragons.** Emerald scales, a belly that burns like a furnace, a crest of blades along the back,
+  heavier horns, slit eyes, a full tail fin, and legs that paddle. On each bar a light runs down the body
+  from head to tail.
+- **Fixed: jitter on the dragons.** Their spikes and legs no longer twitch where the body climbs, their words
+  stay put on the skin instead of sliding and flickering, and a late frame no longer shows as a judder.
+- **Better flowers.** Light wells up from the heart along fine veins, the front petals stand out from the
+  ones behind, and the stray streaks between the petals are gone.
+- **A Recenter button.** Zoom in, or ride a dragon, and it appears at the bottom right: one click glides back
+  to the normal view. (Double-click and ⌘0 still work.)
+
 ## 1.2.0 — 2026-12-22
 
 Fuller stems, and a little more light on every beat.
