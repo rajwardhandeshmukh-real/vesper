@@ -231,9 +231,10 @@ public final class BloomScene {
         col *= 0.72 + (0.62 + 0.4 * beat) * exp(-r * r * 0.9);           // light behind the flower
         float front = 0.3 + ring * 2.6;
         float width = 0.22 + ring * 0.45;
-        float wave = exp(-pow((r - front) / width, 2.0)) * ripple * max(0.0, 1.0 - ring / 1.2);
+        float dr = (r - front) / width;                                  // squared by hand: Metal leaves a negative number to a power undefined
+        float wave = exp(-dr * dr) * ripple * max(0.0, 1.0 - ring / 1.2);
         col *= 1.0 + 0.35 * wave;                                        // the bar's ripple
-        col *= 0.5 + 0.5 * smoothstep(1.8, 0.25, length(p * float2(0.62, 1.0)));
+        col *= 0.5 + 0.5 * (1.0 - smoothstep(0.25, 1.8, length(p * float2(0.62, 1.0))));   // edges in order
         col *= 1.0 + 0.32 * beat;
         uint2 qq = uint2(int2(floor(uv * float2(30000.0, 16500.0))) + 65536);
         uint h = (qq.x * 1597334677u) ^ (qq.y * 3812015801u);

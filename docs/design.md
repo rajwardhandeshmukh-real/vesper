@@ -142,6 +142,10 @@ when chosen in System Settings.
   dragons' eyes and nostrils flare and the camera's bloom swells; on the first beat of each bar a band
   of light also sweeps up the flower and dragons in 0.75 s. Bar downbeats hit hardest, choruses harder.
   The burst, in the last second of every song, does all of it harder and makes the dragons surge.
+  The glow shaders square by hand instead of raising a number that may be negative to a power, and
+  keep `smoothstep`'s edges in order: Metal leaves both undefined (in WebGL the band went NaN on
+  every bar and the bloom blacked out the frame). A test checks the shader text and renders a band
+  and a burst.
 - **Zoom:** pinch or the mouse wheel zooms in at the pointer (down to about an eighth of the normal
   distance); drag or two-finger scroll moves around while zoomed; double-click (or a two-finger
   double-tap, or ⌘0) glides back. Zooming in on a dragon keeps it in view as it flies. Only the 3D scene

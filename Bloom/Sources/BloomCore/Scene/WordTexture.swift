@@ -187,7 +187,8 @@ enum WordTexture {
         float lum = max(_surface.emission.r, 0.0005);
         float3 tint = d.rgb / lum * tintMul;
         float burn = smoothstep(0.93, 1.0, lum / max(a, 0.001)) * smoothstep(0.45, 0.85, a);  // letter cores only
-        float band = wave * exp(-pow((wp.y - waveY) / 0.3, 2.0));
+        float dy = (wp.y - waveY) / 0.3;                     // squared by hand: Metal leaves a negative number to a power undefined
+        float band = wave * exp(-dy * dy);
         float g = gain * (1.0 + pulse + band * 1.4);
         float3 col = tint * lum * g + mix(tint, float3(1.0), 0.6) * burn * hot * (1.0 + 1.6 * pulse + band) * a;
         col += mix(tint, float3(1.0), 0.45) * lum * (0.55 * pulse + 0.8 * band);   // the beat lifts the words towards white
