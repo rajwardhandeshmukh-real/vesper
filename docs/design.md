@@ -214,15 +214,22 @@ when chosen in System Settings.
   works since macOS 15). Requests to LRCLIB say `Vesper/<version> (<repo URL>)`, as LRCLIB asks.
   Each release also carries the disk image as plain `Vesper.dmg`, so
   `releases/latest/download/Vesper.dmg` is always the newest version.
-- **Website:** `site/`, plain HTML, CSS and a little JS, served by GitHub Pages
-  (rajwardhandeshmukh-real.github.io/vesper) from the `gh-pages` branch, which holds exactly the
-  committed `site/` folder: `Bloom/scripts/publish-site.sh` adds a commit there. (Not an Actions
-  workflow: the GitHub CLI's sign-in has no `workflow` scope, so it can't push workflow files.) The hero is the app itself: a 12 s loop (`BloomPreview --loop`, a flower grown from
-  "Vesper", framed as in the app, the last 1.2 s cross-faded into the start so it never jumps; H.264,
-  CRF 28) with the headline where the lyrics sit, sung letter by letter once on load. The Download
-  button links to `releases/latest/download/Vesper.dmg`; site.js fills in the newest version and size
-  from the GitHub API, and without it the page still works. System serif only (New York in Safari),
-  no web fonts or trackers. Reduced motion: no singing, the loop paused; a button pauses it anytime.
+- **Website:** `site/`, served by GitHub Pages (rajwardhandeshmukh-real.github.io/vesper) from the
+  `gh-pages` branch, which holds exactly the committed `site/` folder: `Bloom/scripts/publish-site.sh`
+  adds a commit there. (Not an Actions workflow: the GitHub CLI's sign-in has no `workflow` scope, so
+  it can't push workflow files.) It is a scroll story in seven scenes drawn live in three.js
+  (vendored, 0.188): grow, a dive into the petals' words, the dragons, the lyric, the ride, the ending
+  (petals fall one by one, then fire, then the burst on the last second) and the regrowth with the
+  download and install steps. The 3D is the app's own: `BloomPreview --webexport site/scene "Vesper"`
+  writes the flower and dragons for "Vesper" (nodes, meshes, materials, word textures, the dragons'
+  paths and clearance), and `site/js/vesper3d.js` ports the glow shader, backdrop, dragon swim, ride
+  camera, petal fall and fire. Design and plan: `docs/superpowers/`. The beat is steady at 84 bpm and
+  the lyrics are made up. Phones get a closer camera and fewer tube sides; reduced motion gets a still
+  view per scene (no beat, fire or fall); without WebGL2 it is an ordinary page with pictures
+  (`BloomPreview --ui dir "Vesper"`). The Download button links to
+  `releases/latest/download/Vesper.dmg`; site.js fills in the newest version and size from the GitHub
+  API, and without it the page still works. System serif only (New York in Safari), no web fonts or
+  trackers. Add `?debug` to the address for `window.vesper` (stepping frames by hand).
 
 ## Left to the builder
 Exact sizes, lighting, animation curves, layout proportions, file names.

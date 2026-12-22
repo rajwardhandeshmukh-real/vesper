@@ -116,6 +116,13 @@ public final class DragonNode: SCNNode {
         isHidden = other.isHidden
     }
 
+    /// Its parts and swim state, for the website's live copy of the scene (`WebExport`).
+    var webParts: (body: SCNNode, segments: [SCNNode], head: SCNNode, jaw: SCNNode, mouth: SCNNode,
+                   scales: SCNMaterial?, phase: Float, size: Float, headS: Float, ripple: Float,
+                   calm: Float, trail: [SIMD3<Float>]) {
+        (bodyNode, segments, head, jaw, mouth, words?.scales, phase, size, headS, ripple, calm, trail)
+    }
+
     /// The head, for close-up renders: where it is and which way it faces (world).
     public var headWorld: SIMD3<Float> { head.simdWorldPosition }
     public var headForward: SIMD3<Float> { simd_normalize(head.simdConvertVector(SIMD3(0, 0, 1), to: nil)) }

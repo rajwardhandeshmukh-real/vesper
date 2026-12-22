@@ -102,7 +102,7 @@ compares every LRCLIB upload of a song and uses the timing the careful ones agre
 - `Bloom/Sources/BloomCore`: the scene (flower, dragons, fire, camera), the lyrics, beats and colours
 - `Bloom/Sources/BloomApp`: the app: following Music, fetching lyrics and artwork, the window
 - `Bloom/Sources/BloomSaver`: the optional screen saver
-- `Bloom/Sources/BloomPreview`: renders stills, video and checks (`--ui`, `--stills`, `--fire`, `--fireswap`)
+- `Bloom/Sources/BloomPreview`: renders stills, video, checks and the website's 3D (`--ui`, `--stills`, `--fire`, `--fireswap`, `--webexport`)
 - `site`: the website; after committing a change to it, `Bloom/scripts/publish-site.sh` publishes it
   to GitHub Pages (the `gh-pages` branch)
 - `docs/design.md`: the design and the decisions behind it

@@ -1,5 +1,5 @@
-// Vesper's website. Everything here is an extra: without it the page still reads, plays and
-// downloads (the button's link always gets the newest version).
+// Vesper's website: the small things that don't need the 3D scene (js/story.js draws that). Without
+// this the page still reads and downloads (the buttons' link always gets the newest version).
 (() => {
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -28,22 +28,6 @@
     });
     sung.replaceChildren(letters);
     sung.classList.add("singing");
-  }
-
-  // The moving flower, with a way to stop it (and stopped from the start if motion is reduced).
-  const video = document.querySelector(".hero-video");
-  const toggle = document.querySelector(".motion");
-  if (video && toggle) {
-    const show = (paused) => {
-      toggle.textContent = paused ? "Play the flower" : "Pause the flower";
-      toggle.setAttribute("aria-pressed", String(paused));
-    };
-    if (reduceMotion) { video.removeAttribute("autoplay"); video.pause(); }
-    show(reduceMotion);
-    toggle.addEventListener("click", () => {
-      if (video.paused) { video.play().catch(() => {}); show(false); }
-      else { video.pause(); show(true); }
-    });
   }
 
   // Vesper only runs on a Mac: say so to anyone visiting from something else.

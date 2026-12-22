@@ -103,16 +103,18 @@ if args.count > 2, args[1] == "--fireswap" {
     app.run()
 }
 
-// Interface: BloomPreview --ui outDir → the start screen, the playing view and the dragon's view,
-// with the logo, the playback controls and the title drawn over real frames.
+// Interface: BloomPreview --ui outDir [title] → the start screen, the playing view and the dragon's
+// view, with the logo, the playback controls and the title drawn over real frames. The lyrics are
+// made up (the website's own lines), never a real song's.
 if args.count > 2, args[1] == "--ui" {
     let dir = URL(fileURLWithPath: args[2])
+    let title = args.count > 3 ? args[3] : "Die For You"
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let size = CGSize(width: 1400, height: 860)
     let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C), RGB(hex: 0x1A0A2E)]
     let b = BloomScene()
     b.playsIntro = false
-    b.show(genome: FlowerGenome.from(title: "Die For You"), palette: pal)
+    b.show(genome: FlowerGenome.from(title: title), palette: pal)
     b.setRhythm(.steady(bpm: 120, duration: 200))
     b.setSongClock(position: 30, playing: true, duration: 200)
     for _ in 0..<420 { b.tick(dt: 1 / 60) }
@@ -126,11 +128,11 @@ if args.count > 2, args[1] == "--ui" {
     MainActor.assumeIsolated {
         let model = NowPlayingModel()
         model.onCommand = { _ in }
-        model.setSong(id: "x", title: "Die For You", artist: "Sample Artist", album: "", palette: pal, duration: 200)
+        model.setSong(id: "x", title: title, artist: "Sample Artist", album: "", palette: pal, duration: 200)
         model.setLyrics(LRC.parse("""
-        [00:14.00]I keep the evening in my pocket
-        [00:18.00]Green light falling on the floor
-        [00:46.00]Hold the note until the morning
+        [00:14.00]I will bloom before the chorus
+        [00:18.00]Light me up in evening colours
+        [00:46.00]turn me slowly, call my name
         """), synced: true)
         model.shuffle = true
         // A stand-in album cover from the palette.
@@ -167,7 +169,7 @@ if args.count > 2, args[1] == "--ui" {
         save(ZStack(alignment: .topLeading) {
             Image(nsImage: riding).resizable()
             VStack(spacing: 6) {
-                Text("Die For You").font(.system(size: 30, weight: .regular, design: .serif).italic()).foregroundStyle(.white)
+                Text(title).font(.system(size: 30, weight: .regular, design: .serif).italic()).foregroundStyle(.white)
                 Text("SAMPLE ARTIST").font(.system(size: 10.5, weight: .semibold, design: .serif)).tracking(2.6)
                     .foregroundStyle(Color(red: 1, green: 0.74, blue: 0.87).opacity(0.7))
             }
@@ -309,6 +311,25 @@ if args.count > 3, args[1] == "--art" {
     try! NSBitmapImageRep(data: shot.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[3]))
     exit(0)
 }
+// Website scene: BloomPreview --webexport outDir "Title" → the grown flower and its dragons, as the app
+// shows them after 8 s, written for the website's live 3D copy (see WebExport).
+if args.count > 3, args[1] == "--webexport" {
+    let dir = URL(fileURLWithPath: args[2])
+    let b = BloomScene()
+    b.playsIntro = false
+    b.show(genome: FlowerGenome.from(title: args[3]), palette: [0xC2185B, 0xF8BBD0, 0x4A148C].map { RGB(hex: $0) })
+    let length = 3600.0
+    b.setRhythm(Rhythm.steady(bpm: 84, duration: length, punch: 0.6))
+    b.setSongClock(position: 0, playing: true, duration: length)
+    for _ in 0..<(60 * 8) { b.tick(dt: 1 / 60, level: 0.3) }
+    do {
+        print(try WebExport.write(b, to: dir))
+    } catch {
+        print("✗ \(error.localizedDescription)"); exit(1)
+    }
+    exit(0)
+}
+
 // Website loop: BloomPreview --loop outDir "Title" seconds width height → 30 fps frames of a grown
 // flower, framed as in the app (to the right), turning with the dragons circling and the glow keeping
 // a gentle beat. The song is made long, so no petal falls and no fire comes within the frames.
