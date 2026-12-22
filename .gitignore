@@ -1,20 +1,16 @@
 # Build output (rebuild with Bloom/build.sh)
 Bloom/build/
+Bloom/dist/
 .build/
 Bloom/.build/
 *.app/
 *.saver/
 
-# Large or personal media (but the website's own loop video)
+# Large or personal media
 *.mp4
 *.mov
-!/site/media/*.mp4
 
 .DS_Store
-
-# Old stills from earlier builds (current screenshots are in docs/screenshots)
-/Vesper *.jpg
-Bloom/dist/
 
 # Local tool settings
 .claude/
