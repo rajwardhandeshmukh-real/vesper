@@ -74,10 +74,14 @@ as them". They asked for three things, plus "no mistakes":
 
 - **Light fills each word:** a soft-edged wipe runs left to right over exactly the time the word is held,
   instead of whole letters popping. Unsung letters stay dim, as today.
-- **Held notes:** while a held word sounds, it swells by up to 7% and its letters spread slightly apart.
-  The spread is capped, so neighbours never touch. Then it settles.
+- **Held notes:** while a held word sounds, it swells by up to 5% and its letters spread slightly apart
+  (0.015 em a letter, at most 0.05 em at the edges), so the spaces round it stay clear. Then it settles.
+  The first stills used 7% and 0.14 em, which nearly closed the space before the word.
 - **Quick words** (rap) snap in with a small swell of 4% that settles at once.
 - **Glow:** sung words glow in the album's liveliest colour, or rose when the album has no real colour.
+  The glow is drawn in its own layer over the letters, so their dark shadow can't dim it. It's its own
+  pass too: two shadows stacked on the grain-filled letters drew no glow at all, which the old lyrics
+  also did.
   The glow brightens a little on each beat, using the same beat pulse as the interlude dots. Nothing
   moves on the beat.
 - **Lines arriving:** letters rise into place one after another, about 0.3 s across the line, fading and

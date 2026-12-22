@@ -184,6 +184,77 @@ if args.count > 2, args[1] == "--ui" {
     }
     exit(0)
 }
+// Lyrics: BloomPreview --lyrics outDir [title] → the lyrics over a grown frame at chosen moments: a line
+// rising in, a held note, a second voice coming in under it, a line falling away as the next rises, a
+// shout, the chorus and a long line. The words are made up, never a real song's.
+if args.count > 2, args[1] == "--lyrics" {
+    let dir = URL(fileURLWithPath: args[2])
+    let title = args.count > 3 ? args[3] : "Die For You"
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let size = CGSize(width: 1400, height: 860)
+    let palettes: [(String, [RGB])] = [
+        ("rose", [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C), RGB(hex: 0x1A0A2E)]),
+        ("sea", [RGB(hex: 0x00838F), RGB(hex: 0xFFB300), RGB(hex: 0x0D1B2A), RGB(hex: 0x1B263B)]),
+    ]
+    // Word by word, as a lyrics service with real word timing gives them.
+    func line(_ start: Double, _ words: [(String, Double)]) -> LyricLine {
+        var t = start, out: [LyricWord] = []
+        for (w, d) in words { out.append(LyricWord(text: w, time: t, end: t + d)); t += d }
+        return LyricLine(time: start, text: words.map(\.0).joined(separator: " "), end: t, words: out)
+    }
+    let lines: [LyricLine] = [
+        line(10, [("Light", 0.3), ("me", 0.2), ("up", 0.4), ("in", 0.2), ("evening", 0.5), ("colours", 2.2)]),
+        line(14.2, [("(evening", 0.5), ("colours)", 0.9)]),
+        line(17, [("I", 0.2), ("said", 0.3), ("NO,", 0.6), ("not", 0.3), ("tonight!", 1.2)]),
+        line(21, [("Turn", 0.3), ("me", 0.2), ("slowly,", 0.6), ("call", 0.3), ("my", 0.2), ("name", 1.4)]),
+        line(25.5, [("Every", 0.3), ("petal", 0.35), ("falls", 0.35), ("like", 0.2), ("rain", 0.5), ("upon", 0.3),
+                    ("the", 0.15), ("river", 0.4), ("where", 0.25), ("we", 0.15), ("used", 0.25), ("to", 0.15),
+                    ("wander", 0.5), ("(wander)", 0.8)]),
+        line(40, [("Turn", 0.3), ("me", 0.2), ("slowly,", 0.6), ("call", 0.3), ("my", 0.2), ("name", 1.4)]),
+        line(50, [("Ooh", 0.5), ("sooo", 1.6), ("high", 0.5)]),
+    ]
+    let moments: [(String, Double)] = [
+        ("1_rising_in", 9.78), ("2_held_note", 12.6), ("3_second_voice_in", 14.35), ("4_all_sung", 15.6),
+        ("5_falling_and_rising", 16.6), ("6_shout", 18.9), ("7_chorus", 23.6), ("8_long_line", 30.2),
+        ("9_stretched", 51.2),
+    ]
+    for (name, pal) in palettes {
+        let b = BloomScene()
+        b.playsIntro = false
+        b.show(genome: FlowerGenome.from(title: title), palette: pal)
+        b.setRhythm(.steady(bpm: 120, duration: 200))
+        b.setSongClock(position: 30, playing: true, duration: 200)
+        for _ in 0..<420 { b.tick(dt: 1 / 60) }
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        r.scene = b.scene
+        r.pointOfView = b.cameraNode
+        let frame = r.snapshot(atTime: 7, with: size, antialiasingMode: .multisampling4X)
+        MainActor.assumeIsolated {
+            let model = NowPlayingModel()
+            model.setSong(id: "x", title: title, artist: "Sample Artist", album: "", palette: pal, duration: 200)
+            model.setLyrics(lines, synced: true)
+            model.setRhythm(.steady(bpm: 120, duration: 200))
+            for (shot, t) in moments where name == "rose" || shot.hasPrefix("2") || shot.hasPrefix("4") {
+                model.setPosition(t - 0.04, playing: false)
+                let v = ZStack(alignment: .topLeading) {
+                    Image(nsImage: frame).resizable()
+                    LyricsView(model: model, scale: 1)
+                        .frame(width: size.width * 0.4, height: size.height * 0.56, alignment: .leading)
+                        .padding(.leading, 70)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .padding(.top, 60)
+                }
+                .frame(width: size.width, height: size.height)
+                let ir = ImageRenderer(content: v)
+                ir.scale = 1
+                try! NSBitmapImageRep(cgImage: ir.cgImage!).representation(using: .png, properties: [:])!
+                    .write(to: dir.appendingPathComponent("lyrics_\(name)_\(shot).png"))
+            }
+        }
+    }
+    exit(0)
+}
+
 // Dragon close-ups: BloomPreview --dragon outDir [title] → the first dragon from several angles.
 if args.count > 2, args[1] == "--dragon" {
     let dir = URL(fileURLWithPath: args[2])

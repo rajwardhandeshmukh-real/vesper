@@ -701,17 +701,24 @@ struct LyricLineView: View {
                 voice(parts.backing, size: base * Self.second, italic: true, glow: colours.second)
             }
         }
-        .shadow(color: .black.opacity(0.55), radius: 16 * scale)
     }
 
+    /// One voice in two layers laid out alike: the letters, with a dark shadow so they read on any
+    /// background, and over them the glow of the letters being sung (so the shadow never dims it).
     private func voice(_ letters: [SungLetter], size: CGFloat, italic: Bool, glow: Color) -> some View {
-        Self.text(letters, size: size, italic: italic)
-            .foregroundStyle(Self.matte)
-            .lineSpacing(size * 0.1)
-            .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
-                                           pulse: pulse, scale: scale))
-            .fixedSize(horizontal: false, vertical: true)
-            .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
+        let text = Self.text(letters, size: size, italic: italic)
+        func layer(_ pass: SungTextRenderer.Pass) -> some View {
+            text.foregroundStyle(Self.matte)
+                .lineSpacing(size * 0.1)
+                .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
+                                               pulse: pulse, scale: scale, pass: pass))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        return ZStack(alignment: .topLeading) {
+            layer(.letters).shadow(color: .black.opacity(0.55), radius: 16 * scale)
+            layer(.glow)
+        }
+        .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
     }
 
     /// The letters as one Text, each tagged with when it is sung and set as big as its word is loud.
@@ -742,6 +749,9 @@ struct SungTextRenderer: TextRenderer {
     var glow: Color
     var pulse: Double
     var scale: CGFloat
+    /// The letters themselves, or only the glow of those being sung (drawn over them).
+    enum Pass { case letters, glow }
+    var pass: Pass = .letters
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
         let sc = Double(scale)
@@ -760,17 +770,14 @@ struct SungTextRenderer: TextRenderer {
                 c.rotate(by: .radians(st.turn))
                 c.scaleBy(x: st.swell, y: st.swell)
                 c.translateBy(x: -b.midX, y: -b.midY)
-                if st.fill < 1 {
+                if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
+                if st.fill < 1, pass == .letters {
                     var dim = c
                     dim.opacity = st.opacity * LyricLook.dim
                     dim.draw(run)
                 }
                 guard st.fill > 0 else { continue }
                 var lit = c
-                if st.glow > 0.01 {
-                    lit.addFilter(.shadow(color: glow.opacity(0.8 * st.glow), radius: (10 + 4 * pulse) * sc))
-                    lit.addFilter(.shadow(color: .white.opacity(0.35 * st.glow), radius: 2.5 * sc))
-                }
                 if st.fill < 1 {
                     // The light's edge, soft, moving left to right across the letter.
                     let feather = 0.35 * em
@@ -786,9 +793,25 @@ struct SungTextRenderer: TextRenderer {
                                                      endPoint: CGPoint(x: edge + feather, y: 0)))
                     }
                 }
-                lit.draw(run)
+                if pass == .letters { lit.draw(run) }
+                else { Self.glowing(run, in: lit, glow: glow, amount: st.glow, pulse: pulse, scale: sc) }
             }
         }
+    }
+
+    /// Draws a lit letter, glowing while its word sounds: a soft white halo, then the letter with the
+    /// album colour round it. (Each glow is its own pass: two shadows stacked on the matte grain fill
+    /// draw no glow at all.)
+    static func glowing(_ run: Text.Layout.Run, in ctx: GraphicsContext, glow: Color, amount: Double,
+                        pulse: Double, scale sc: Double) {
+        guard amount > 0.01 else { ctx.draw(run); return }
+        var halo = ctx
+        halo.opacity *= 0.35 * amount
+        halo.addFilter(.blur(radius: 2.5 * sc))
+        halo.draw(run)
+        var lit = ctx
+        lit.addFilter(.shadow(color: glow.opacity(min(1, amount)), radius: (13 + 4 * pulse) * sc))
+        lit.draw(run)
     }
 }
 

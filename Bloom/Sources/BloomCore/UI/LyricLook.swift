@@ -61,9 +61,10 @@ enum LyricLook {
     /// Falling away (over `LyricStage.leave`): how far it falls, sways and turns, and blurs.
     static let fall = 30.0, sway = 6.0, turnMost = 0.17, fallBlur = 3.0
     /// A held note swells this much; a quick word snaps this much over `quickTime`.
-    static let heldSwell = 0.07, quickSwell = 0.04, quickTime = 0.22
-    /// While a note is held its letters spread: this much a letter, and no more than `spreadMost` at the edges.
-    static let spreadStep = 0.035, spreadMost = 0.14
+    static let heldSwell = 0.05, quickSwell = 0.04, quickTime = 0.22
+    /// While a note is held its letters spread: this much a letter, and no more than `spreadMost` at
+    /// the edges, so the spaces round the word stay clear.
+    static let spreadStep = 0.015, spreadMost = 0.05
     /// The glow when the album has no real colour, and the second voice's when it has only one.
     static let rose = RGB(1.0, 0.45, 0.72), blush = RGB(1.0, 0.74, 0.87)
 

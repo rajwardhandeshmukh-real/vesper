@@ -168,6 +168,55 @@ import CoreGraphics
         return (rows, cols.sorted(), w)
     }
 
+    /// How many pixels of a render are mostly the colour `red`-ish: a glow in pure red.
+    func reddish(_ line: LyricLine, at t: Double) throws -> Int {
+        let view = LyricLineView(line: line, time: t, exitAt: .infinity, spread: 0, scale: 1,
+                                 colours: (Color(red: 1, green: 0, blue: 0), .blue), pulse: 0)
+            .frame(width: 900, height: 400, alignment: .topLeading)
+            .background(Color.black)
+        let r = ImageRenderer(content: view)
+        r.scale = 1
+        let img = try #require(r.cgImage)
+        let w = img.width, h = img.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var n = 0
+        for i in stride(from: 0, to: px.count, by: 4) where Int(px[i]) > 60 && Int(px[i]) > 2 * Int(px[i + 1]) + 20 { n += 1 }
+        return n
+    }
+
+    @Test func aWordGlowsInItsColourWhileSung() throws {
+        let line = word("NO", loud: 1)
+        let sounding = try reddish(line, at: 10.3), after = try reddish(line, at: 12)
+        // About 240 pixels when it glows; none when the glow was lost (two shadows stacked on the
+        // grain fill, or the dark shadow drawn over it).
+        #expect(sounding > 120)
+        #expect(after < sounding / 10)
+    }
+
+    @Test func litDotsGlowInTheSameColour() throws {
+        let gap = Interlude.Gap(start: 0, end: 20)
+        let view = Canvas { g, size in
+            Interlude.draw(&g, size: size, gap: gap, time: 19.4, pulse: 0, scale: 1, glow: Color(red: 1, green: 0, blue: 0))
+        }
+        .frame(width: 300, height: 120).background(Color.black)
+        let r = ImageRenderer(content: view)
+        r.scale = 1
+        let img = try #require(r.cgImage)
+        let w = img.width, h = img.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var n = 0
+        for i in stride(from: 0, to: px.count, by: 4) where Int(px[i]) > 60 && Int(px[i]) > 2 * Int(px[i + 1]) + 20 { n += 1 }
+        #expect(n > 100)
+    }
+
     /// Runs of consecutive rows (bands of text).
     func bands(_ rows: [Int]) -> [ClosedRange<Int>] {
         var out: [ClosedRange<Int>] = []
