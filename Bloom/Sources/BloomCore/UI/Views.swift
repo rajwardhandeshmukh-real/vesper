@@ -440,8 +440,11 @@ struct RideLyricsView: View {
             let t = model.position(at: ctx.date.timeIntervalSince1970) + 0.04
             let frame = model.scene.rideFrame
             let lines = model.shownLyrics
+            let palette = model.palette
+            let pulse = Interlude.beatPulse(at: t, beats: model.rhythm?.beats ?? [])
             Canvas { g, size in
-                LyricRing.draw(&g, size: size, lines: lines, time: t, frame: frame, scale: scale)
+                LyricRing.draw(&g, size: size, lines: lines, time: t, frame: frame, scale: scale,
+                               palette: palette, pulse: pulse)
             }
         }
     }
@@ -449,7 +452,8 @@ struct RideLyricsView: View {
 
 /// The sung line written round the flower, on an oval that hugs the bloom: along the top, and, when
 /// it is long, carried on round the bottom. Lines slide in round the oval from the left and leave to
-/// the right; each letter lights up as it is sung, as in the normal view.
+/// the right. As in the normal view, louder words are bigger, the light fills each letter as it is
+/// sung and glows in the album's colour, and the second voice runs round a smaller oval inside.
 public enum LyricRing {
     /// An oval: `rx` wide, `up` tall above the centre and `down` below, walked by arc length.
     struct Oval {
@@ -495,8 +499,57 @@ public enum LyricRing {
         }
     }
 
+    /// The second voice's oval sits this far (in the main voice's font sizes) inside the main one, and
+    /// its letters stand on the flower side of it.
+    static let secondInset = 0.25
+
+    /// One voice laid round an oval: its letters, their widths at font size `fs` (each letter's word
+    /// at its own size), and the runs of letters along the top and, for a long line, round the bottom.
+    struct Laid {
+        let letters: [SungLetter]
+        let fs: Double
+        let italic: Bool
+        let widths: [Double]
+        let parts: [Range<Int>]
+    }
+
+    static func letter(_ l: SungLetter, size fs: Double, italic: Bool) -> Text {
+        var font = Font.system(size: fs * l.size, weight: italic ? .regular : .medium, design: .serif)
+        if italic { font = font.italic() }
+        return Text(l.text).font(font).foregroundColor(Color(white: 0.97))
+    }
+
+    /// Lays `letters` round an oval `length` long. Short lines arch over the top; long ones split at
+    /// the space nearest their middle and carry on round the bottom; all shrink to fit if they must.
+    static func lay(_ letters: [SungLetter], size base: Double, italic: Bool, length L: Double,
+                    in g: GraphicsContext) -> Laid? {
+        guard !letters.isEmpty else { return nil }
+        let topCap = L * 0.56, bottomCap = L * 0.4            // the most of the oval one part may use
+        func measure(_ fs: Double) -> [Double] {
+            letters.map { Double(g.resolve(letter($0, size: fs, italic: italic))
+                .measure(in: CGSize(width: 1e4, height: 1e4)).width) + fs * 0.035 }
+        }
+        var fs = base
+        var widths = measure(fs)
+        var split = letters.count
+        let total = widths.reduce(0, +)
+        if total > topCap {
+            var acc = 0.0, bestGap = Double.infinity
+            for (i, l) in letters.enumerated() {
+                if l.text == " ", abs(acc - total / 2) < bestGap { bestGap = abs(acc - total / 2); split = i }
+                acc += widths[i]
+            }
+        }
+        let parts = [0..<split, min(split + 1, letters.count)..<letters.count].filter { !$0.isEmpty }
+        let spans = parts.map { r in r.map { widths[$0] }.reduce(0, +) }
+        let fit = min(topCap / max(spans[0], 1), spans.count > 1 ? bottomCap / max(spans[1], 1) : 1, 1)
+        if fit < 1 { fs *= fit; widths = measure(fs) }
+        return Laid(letters: letters, fs: fs, italic: italic, widths: widths, parts: parts)
+    }
+
     public static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], time t: Double,
-                            frame f: BloomScene.RideFrame, scale: CGFloat) {
+                            frame f: BloomScene.RideFrame, scale: CGFloat,
+                            palette: [RGB] = [], pulse: Double = 0) {
         let show = LyricStage.smooth((Double(f.amount) - 0.55) / 0.45)
         guard show > 0.01, !lines.isEmpty else { return }
         let half = Double(size.height) / 2
@@ -508,70 +561,102 @@ public enum LyricRing {
         let down = min(max(Double(f.reach.z) * half + 24 * sc, rx * 0.5), Double(size.height) - Double(c.y) - 22 * sc - base * 1.1)
         guard rx > 40, up > 30, down > 30 else { return }
         let oval = Oval(c: c, rx: rx, up: up, down: down)
-        let L = oval.length
-        let topCap = L * 0.56, bottomCap = L * 0.4            // the most of the oval one line part may use
+        let glow = LyricLook.colours(palette)
 
         for st in LyricStage.stages(at: t, in: lines) {
-            let letters = LyricLineView.letters(for: lines[st.index])
-            guard !letters.isEmpty else { continue }
-            func measure(_ fs: Double) -> [Double] {
-                letters.map { Double(g.resolve(Text($0.text).font(.system(size: fs, weight: .medium, design: .serif)))
-                    .measure(in: CGSize(width: 1e4, height: 1e4)).width) + fs * 0.035 }
-            }
-            var fs = base
-            var widths = measure(fs)
-            // Short lines arch over the top; long ones split at the space nearest their middle.
-            var split = letters.count
-            let total = widths.reduce(0, +)
-            if total > topCap {
-                var acc = 0.0, bestGap = Double.infinity
-                for (i, l) in letters.enumerated() {
-                    if l.text == " ", abs(acc - total / 2) < bestGap { bestGap = abs(acc - total / 2); split = i }
-                    acc += widths[i]
-                }
-            }
-            let parts = [0..<split, min(split + 1, letters.count)..<letters.count].filter { !$0.isEmpty }
-            let spans = parts.map { r in r.map { widths[$0] }.reduce(0, +) }
-            let fit = min(topCap / max(spans[0], 1), spans.count > 1 ? bottomCap / max(spans[1], 1) : 1, 1)
-            if fit < 1 { fs *= fit; widths = measure(fs) }
+            let line = lines[st.index]
+            let voices = LyricLook.letters(for: line)
+            let main = lay(voices.main, size: base, italic: false, length: oval.length, in: g)
+            // The second voice runs round a smaller oval inside, smaller and in italics.
+            let gap = secondInset * (main?.fs ?? base)
+            let inner = Oval(c: c, rx: rx - gap, up: up - gap, down: down - gap)
+            let second = lay(voices.backing, size: base * LyricLineView.second, italic: true, length: inner.length, in: g)
+            guard main != nil || second != nil else { continue }
 
             let alpha = st.enter * (1 - st.exit) * show
             let slide = ((1 - st.enter) * 0.32 - st.exit * 0.26) * (rx + up) / 2     // in from the left, out to the right
-            var layer = g
-            layer.opacity = alpha
-            layer.addFilter(.shadow(color: .black.opacity(0.65), radius: 11 * scale))
             let blur = (1 - st.enter) * 4 + st.exit * 5
-            if blur > 0.05 { layer.addFilter(.blur(radius: blur)) }
-            layer.drawLayer { l in
-                for (k, part) in parts.enumerated() {
-                    let top = k == 0
-                    let span = part.map { widths[$0] }.reduce(0, +)
-                    // Top: reads clockwise from the left. Bottom: reads left to right below the flower,
-                    // which is anticlockwise round the oval, from L/2 + span/2 back towards L/2 - span/2.
-                    var s = top ? -span / 2 + slide : L / 2 + span / 2 - slide
-                    for i in part {
-                        let w = widths[i]
-                        let mid = top ? s + w / 2 : s - w / 2
-                        s = top ? s + w : s - w
-                        guard letters[i].text != " " else { continue }
-                        var p = 1.0, sing = 0.0
-                        if let lt = letters[i].time {
-                            p = LyricStage.smooth((t - lt.start) / lt.span)
-                            sing = LyricStage.smooth((t - lt.start) / (lt.span * 0.6)) * (1 - LyricStage.smooth((t - lt.end) / 0.9))
+            let spread = LyricStage.leaveSpread(line)
+            // The dark shadow of the letters so they read over the petals, the glow of those being
+            // sung, then the letters (see `SungTextRenderer.Pass`).
+            for pass in [SungTextRenderer.Pass.shade, .glow, .letters] {
+                var layer = g
+                layer.opacity = alpha
+                if pass == .shade {
+                    layer.addFilter(.shadow(color: .black.opacity(0.65), radius: 11 * scale, options: .shadowOnly))
+                }
+                if blur > 0.05 { layer.addFilter(.blur(radius: blur)) }
+                layer.drawLayer { l in
+                    let ring = Ring(time: t, exitAt: st.exitAt, spread: spread, pulse: pulse, scale: sc,
+                                    slide: slide, pass: pass == .shade ? .letters : pass)
+                    if let main { ring.draw(main, on: oval, outside: true, glow: glow.main.color, in: l) }
+                    if let second { ring.draw(second, on: inner, outside: false, glow: glow.second.color, in: l) }
+                }
+            }
+        }
+    }
+
+    /// Draws a laid-out voice round its oval at one moment, each letter lit as it is sung.
+    struct Ring {
+        let time: Double, exitAt: Double, spread: Double, pulse: Double, scale: Double, slide: Double
+        let pass: SungTextRenderer.Pass
+
+        /// `outside`: the letters stand outside the oval (above it along the top, below it along the
+        /// bottom); otherwise on the flower side.
+        func draw(_ v: Laid, on oval: Oval, outside: Bool, glow: Color, in l: GraphicsContext) {
+            let L = oval.length
+            for (k, part) in v.parts.enumerated() {
+                let top = k == 0
+                let anchor: UnitPoint = top == outside ? .bottom : .top
+                let span = part.map { v.widths[$0] }.reduce(0, +)
+                // Top: reads clockwise from the left. Bottom: reads left to right below the flower,
+                // which is anticlockwise round the oval, from L/2 + span/2 back towards L/2 - span/2.
+                var s = top ? -span / 2 + slide : L / 2 + span / 2 - slide
+                for i in part {
+                    let w = v.widths[i]
+                    let mid = top ? s + w / 2 : s - w / 2
+                    s = top ? s + w : s - w
+                    guard let lt = v.letters[i].time else { continue }              // the spaces
+                    let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse)
+                    // The ring moves the line in and out itself; a letter only waits to rise in (the
+                    // second voice comes in when it is about to be sung).
+                    let rise = LyricStage.smooth((time - lt.appear) / LyricLook.riseTime)
+                    guard rise > 0.002 else { continue }
+                    if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
+                    let em = v.fs * v.letters[i].size
+                    let glyph = l.resolve(LyricRing.letter(v.letters[i], size: v.fs, italic: v.italic))
+                    let (at, ang) = oval.place(mid, inside: !top)
+                    var cx = l
+                    cx.opacity = rise
+                    cx.translateBy(x: at.x, y: at.y)
+                    cx.rotate(by: .radians(ang))
+                    cx.translateBy(x: st.spread * em, y: 0)
+                    cx.scaleBy(x: st.swell, y: st.swell)                           // a held note swells
+                    if st.fill < 1, pass == .letters {
+                        var dim = cx
+                        dim.opacity = rise * LyricLook.dim
+                        dim.draw(glyph, at: .zero, anchor: anchor)
+                    }
+                    guard st.fill > 0 else { continue }
+                    var lit = cx
+                    if st.fill < 1 {
+                        // The light's edge, soft, moving across the letter in the way it reads.
+                        let gw = w - v.fs * 0.035, feather = 0.35 * em, pad = 2 * em
+                        let edge = -gw / 2 - feather + (gw + feather) * st.fill
+                        lit.clipToLayer { m in
+                            m.fill(Path(CGRect(x: -gw / 2 - pad, y: -pad, width: edge + gw / 2 + pad, height: 2 * pad)),
+                                   with: .color(.white))
+                            m.fill(Path(CGRect(x: edge, y: -pad, width: feather, height: 2 * pad)),
+                                   with: .linearGradient(Gradient(colors: [.white, .white.opacity(0)]),
+                                                         startPoint: CGPoint(x: edge, y: 0),
+                                                         endPoint: CGPoint(x: edge + feather, y: 0)))
                         }
-                        let (at, ang) = oval.place(mid, inside: !top)
-                        var cx = l
-                        cx.translateBy(x: at.x, y: at.y)
-                        cx.rotate(by: .radians(ang))
-                        cx.translateBy(x: 0, y: (1 - p) * 4 * sc * (top ? 1 : -1))      // rises into place as it is sung
-                        cx.opacity = 0.22 + 0.78 * p
-                        if sing > 0.02 {
-                            cx.addFilter(.shadow(color: Palette2.rose.opacity(0.85 * sing), radius: 10 * scale))
-                            cx.addFilter(.shadow(color: .white.opacity(0.35 * sing), radius: 2.5 * scale))
+                    }
+                    if pass == .letters { lit.draw(glyph, at: .zero, anchor: anchor) }
+                    else {
+                        SungTextRenderer.glowing(in: lit, glow: glow, amount: st.glow, pulse: pulse, em: em) {
+                            $0.draw(glyph, at: .zero, anchor: anchor)
                         }
-                        let text = Text(letters[i].text).font(.system(size: fs, weight: .medium, design: .serif))
-                            .foregroundColor(Color(white: 0.97))
-                        cx.draw(text, at: .zero, anchor: top ? .bottom : .top)
                     }
                 }
             }
@@ -703,20 +788,21 @@ struct LyricLineView: View {
         }
     }
 
-    /// One voice in two layers laid out alike: the letters, with a dark shadow so they read on any
-    /// background, and over them the glow of the letters being sung (so the shadow never dims it).
+    /// One voice in three layers laid out alike (see `SungTextRenderer.Pass`). Only the letters have
+    /// the grain: drawn with it, the shadow and the glow draw the whole line (it loses "shadow only").
     private func voice(_ letters: [SungLetter], size: CGFloat, italic: Bool, glow: Color) -> some View {
         let text = Self.text(letters, size: size, italic: italic)
         func layer(_ pass: SungTextRenderer.Pass) -> some View {
-            text.foregroundStyle(Self.matte)
+            text.foregroundStyle(pass == .letters ? AnyShapeStyle(Self.matte) : AnyShapeStyle(Color.white))
                 .lineSpacing(size * 0.1)
                 .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
                                                pulse: pulse, scale: scale, pass: pass))
                 .fixedSize(horizontal: false, vertical: true)
         }
         return ZStack(alignment: .topLeading) {
-            layer(.letters).shadow(color: .black.opacity(0.55), radius: 16 * scale)
+            layer(.shade)
             layer(.glow)
+            layer(.letters)
         }
         .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
     }
@@ -732,11 +818,6 @@ struct LyricLineView: View {
         }
         return out
     }
-
-    /// Every letter of the main voice with when it is sung (spaces have no time).
-    static func letters(for line: LyricLine) -> [(text: String, time: LetterTime?)] {
-        LyricLook.letters(for: line).main.map { ($0.text, $0.time) }
-    }
 }
 
 /// Draws each letter as `LyricLook` says: dim until it is sung, then filled with light from the left
@@ -749,11 +830,20 @@ struct SungTextRenderer: TextRenderer {
     var glow: Color
     var pulse: Double
     var scale: CGFloat
-    /// The letters themselves, or only the glow of those being sung (drawn over them).
-    enum Pass { case letters, glow }
+    /// A voice is drawn in three layers, in this order: the dark shadow of its letters (so they read
+    /// on any background), the glow of those being sung, and the letters themselves, once. So the
+    /// shadow never dims the glow, and the glow never tints or thickens the letters.
+    enum Pass { case shade, glow, letters }
     var pass: Pass = .letters
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        guard pass == .shade else { return letters(layout, in: ctx, pass: pass) }
+        var c = ctx
+        c.addFilter(.shadow(color: .black.opacity(0.55), radius: 16 * scale, options: .shadowOnly))
+        c.drawLayer { l in letters(layout, in: l, pass: .letters) }
+    }
+
+    private func letters(_ layout: Text.Layout, in ctx: GraphicsContext, pass: Pass) {
         let sc = Double(scale)
         for line in layout {
             for run in line {
@@ -794,24 +884,26 @@ struct SungTextRenderer: TextRenderer {
                     }
                 }
                 if pass == .letters { lit.draw(run) }
-                else { Self.glowing(run, in: lit, glow: glow, amount: st.glow, pulse: pulse, scale: sc) }
+                else { Self.glowing(in: lit, glow: glow, amount: st.glow, pulse: pulse, em: em) { $0.draw(run) } }
             }
         }
     }
 
-    /// Draws a lit letter, glowing while its word sounds: a soft white halo, then the letter with the
-    /// album colour round it. (Each glow is its own pass: two shadows stacked on the matte grain fill
-    /// draw no glow at all.)
-    static func glowing(_ run: Text.Layout.Run, in ctx: GraphicsContext, glow: Color, amount: Double,
-                        pulse: Double, scale sc: Double) {
-        guard amount > 0.01 else { ctx.draw(run); return }
+    /// The glow round a lit letter while its word sounds, without the letter itself (`draw` draws the
+    /// letter): a soft white halo, and the album colour round it. Each is its own drawing: two shadows
+    /// stacked on the matte grain fill draw no glow at all. `em` is the letter's font size: the glow
+    /// spreads a quarter of it (a little more on the beat), so small letters glow as brightly as big ones.
+    static func glowing(in ctx: GraphicsContext, glow: Color, amount: Double, pulse: Double, em: Double,
+                        _ draw: (GraphicsContext) -> Void) {
+        guard amount > 0.01 else { return }
         var halo = ctx
         halo.opacity *= 0.35 * amount
-        halo.addFilter(.blur(radius: 2.5 * sc))
-        halo.draw(run)
+        halo.addFilter(.blur(radius: 0.05 * em))
+        draw(halo)
         var lit = ctx
-        lit.addFilter(.shadow(color: glow.opacity(min(1, amount)), radius: (13 + 4 * pulse) * sc))
-        lit.draw(run)
+        lit.addFilter(.shadow(color: glow.opacity(min(1, amount)), radius: (0.25 + 0.08 * pulse) * em,
+                              options: .shadowOnly))
+        draw(lit)
     }
 }
 

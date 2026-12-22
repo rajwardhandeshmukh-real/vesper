@@ -313,16 +313,17 @@ if args.count > 2, args[1] == "--ride" {
     let b = BloomScene()
     b.playsIntro = false
     b.focus = SIMD3(0, 0.3, 0)
-    b.show(genome: FlowerGenome.from(title: title), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+    let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)]
+    b.show(genome: FlowerGenome.from(title: title), palette: pal)
     for _ in 0..<360 { b.tick(dt: 1 / 60) }
     b.ride(dragon: 0)
     let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
     r.scene = b.scene
     r.pointOfView = b.cameraNode
-    // Made-up lines (word by word, evenly timed) to see the ring of lyrics.
-    let sample = ["Under the glass the night is burning slow",
+    // Made-up lines (word by word, evenly timed) to see the ring of lyrics, two with a second voice.
+    let sample = ["Under the glass the night is burning slow (burning slow)",
                   "Every word I never said is circling you",
-                  "Hold on",
+                  "Hold on (hold on, hold on)",
                   "Green fire on the wind and nowhere left to go but round and round the flower"]
     var lines: [LyricLine] = []
     for (i, text) in sample.enumerated() {
@@ -332,19 +333,20 @@ if args.count > 2, args[1] == "--ride" {
         lines.append(LyricLine(time: start, text: text, end: start + 2.1,
                                words: words.enumerated().map { LyricWord(text: $1, time: start + Double($0) * step, end: start + Double($0 + 1) * step) }))
     }
+    lines = Voices.prepare(lines)
     let size = CGSize(width: 1120, height: 700)
     var shot = 0, t = 6.0
     for f in 1...720 {                                   // 12 s; a beat every half second
         if f % 30 == 0 { b.beat(strength: 0.8) }
         b.tick(dt: 1 / 60); t += 1 / 60
-        if [24, 50, 80, 115, 200, 280, 390, 520, 600, 700].contains(f) {
+        if [24, 50, 80, 115, 168, 200, 280, 390, 456, 520, 600, 700].contains(f) {   // 168, 456: second voices
             let frameImg = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
             let ride = b.rideFrame
             let songT = Double(f) / 60 - 0.4
             let png: Data = MainActor.assumeIsolated {
                 let view = ZStack(alignment: .top) {
                     Image(nsImage: frameImg).resizable().frame(width: size.width, height: size.height)
-                    Canvas { g, sz in LyricRing.draw(&g, size: sz, lines: lines, time: songT, frame: ride, scale: 0.81) }
+                    Canvas { g, sz in LyricRing.draw(&g, size: sz, lines: lines, time: songT, frame: ride, scale: 0.81, palette: pal) }
                         .frame(width: size.width, height: size.height)
                     VStack(spacing: 5) {
                         Text(title).font(.system(size: 24, weight: .regular, design: .serif).italic()).foregroundStyle(.white.opacity(0.96))

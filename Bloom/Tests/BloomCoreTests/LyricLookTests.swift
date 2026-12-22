@@ -251,6 +251,122 @@ import CoreGraphics
         #expect(Double(b[1].count) < 0.7 * Double(b[0].count))
     }
 
+    // MARK: The ring round the flower, riding a dragon
+
+    /// The RGBA pixels of a render.
+    func pixels(_ view: some View) throws -> (px: [UInt8], w: Int, h: Int) {
+        let r = ImageRenderer(content: view)
+        r.scale = 1
+        let img = try #require(r.cgImage)
+        let w = img.width, h = img.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return (px, w, h)
+    }
+
+    /// At 1000 × 700 this frame puts the ring's oval at (500, 350), 176 wide, 128 up and 129 down.
+    static let ride = BloomScene.RideFrame(amount: 1, centre: .zero, reach: SIMD3(0.45, 0.3, 0.3))
+
+    func ring(_ lines: [LyricLine], at t: Double) throws -> (px: [UInt8], w: Int, h: Int) {
+        try pixels(Canvas { g, size in
+            LyricRing.draw(&g, size: size, lines: lines, time: t, frame: Self.ride, scale: 1,
+                           palette: [RGB(1, 0, 0), RGB(0, 0, 1)])        // a red glow, and blue for the second voice
+        }
+        .frame(width: 1000, height: 700).background(Color.black))
+    }
+
+    /// Bright pixels inside the ring's oval, and outside it.
+    func brightInsideAndOut(_ r: (px: [UInt8], w: Int, h: Int)) -> (inside: Int, outside: Int) {
+        var inside = 0, outside = 0
+        for y in 0..<r.h {
+            for x in 0..<r.w {
+                let i = (y * r.w + x) * 4
+                guard r.px[i] > 190, r.px[i + 1] > 190, r.px[i + 2] > 190 else { continue }
+                let dx = (Double(x) - 500) / 176, dy = (Double(y) - 350) / (y < 350 ? 128 : 129)
+                if dx * dx + dy * dy < 0.97 { inside += 1 } else { outside += 1 }
+            }
+        }
+        return (inside, outside)
+    }
+
+    func duet(backing: Bool) -> [LyricLine] {
+        let words = [LyricWord(text: "Light", time: 10, end: 10.4), LyricWord(text: "me", time: 10.4, end: 10.8),
+                     LyricWord(text: "up", time: 10.8, end: 12.6)]
+        let second = backing ? [LyricWord(text: "evening", time: 11.2, end: 11.8)] : []
+        return [LyricLine(time: 10, text: "Light me up", end: 13, words: words, backing: second),
+                LyricLine(time: 30, text: "Later", end: 32)]
+    }
+
+    @Test func theSecondVoiceRunsRoundInsideTheRing() throws {
+        // Both sung and still up (the main voice holds its last word to 12.6).
+        let alone = brightInsideAndOut(try ring(duet(backing: false), at: 12.5))
+        let both = brightInsideAndOut(try ring(duet(backing: true), at: 12.5))
+        #expect(alone.outside > 200)                 // the main voice, round the outside of the oval
+        #expect(alone.inside < 10)
+        #expect(both.inside > 60)                    // the second voice, inside it
+        #expect(abs(both.outside - alone.outside) < alone.outside / 10)
+    }
+
+    @Test func theRingGlowsInTheAlbumColourWhileSung() throws {
+        func red(at t: Double) throws -> Int {
+            let line = LyricLine(time: 10, text: "NO more", end: 15,
+                                 words: [LyricWord(text: "NO", time: 10, end: 10.5), LyricWord(text: "more", time: 14, end: 14.5)])
+            let r = try ring([line], at: t)
+            var n = 0
+            for i in stride(from: 0, to: r.px.count, by: 4) where Int(r.px[i]) > 60 && Int(r.px[i]) > 2 * Int(r.px[i + 1]) + 20 { n += 1 }
+            return n
+        }
+        let sounding = try red(at: 10.3), after = try red(at: 12.5)
+        // About 80 pixels at the ring's 29 points (the flat view's 240 at 52, for the smaller letters);
+        // none when the glow was sized for the big letters and spread too thin to see.
+        #expect(sounding > 40)
+        #expect(after < sounding / 10)
+    }
+
+    @Test func aLouderWordIsBiggerOnTheRing() throws {
+        func lit(_ loud: Double) throws -> Int {
+            let line = LyricLine(time: 10, text: "NO", end: 10.6, words: [LyricWord(text: "NO", time: 10, end: 10.5, loud: loud)])
+            let b = brightInsideAndOut(try ring([line], at: 10.9))
+            return b.inside + b.outside
+        }
+        let normal = try lit(1), loud = try lit(1.3)
+        #expect(normal > 100)
+        #expect(Double(loud) > 1.4 * Double(normal))
+    }
+
+    /// Bright pixels of the line "NO more" while "NO" glows (10.45) and once its glow has gone (11.6).
+    @Test func aGlowingWordIsNoBolderThanALitOne() throws {
+        let line = LyricLine(time: 10, text: "NO more", end: 15,
+                             words: [LyricWord(text: "NO", time: 10, end: 10.5), LyricWord(text: "more", time: 14, end: 14.5)])
+        func flat(_ t: Double) throws -> Int {
+            let r = try pixels(LyricLineView(line: line, time: t, exitAt: .infinity, spread: 0, scale: 1,
+                                             colours: (.pink, .blue), pulse: 0)
+                .frame(width: 900, height: 400, alignment: .topLeading).background(Color.black))
+            return stride(from: 0, to: r.px.count, by: 4).filter { r.px[$0] > 190 && r.px[$0 + 1] > 190 && r.px[$0 + 2] > 190 }.count
+        }
+        func round(_ t: Double) throws -> Int {
+            let b = brightInsideAndOut(try ring([line], at: t))
+            return b.inside + b.outside
+        }
+        let flatGlowing = try flat(10.45), flatLit = try flat(11.6)
+        let ringGlowing = try round(10.45), ringLit = try round(11.6)
+        #expect(flatLit > 200 && ringLit > 100)
+        #expect(Double(flatGlowing) < 1.08 * Double(flatLit))
+        #expect(Double(ringGlowing) < 1.08 * Double(ringLit))
+    }
+
+    @Test func aWordLightsOnlyAsFarAsItIsSung() throws {
+        let line = word("NO", loud: 1)
+        let all = try render(line, at: 12)                   // N and O lit
+        let half = try render(line, at: 10.2)                // N lit, O not yet
+        let left = try #require(all.cols.first), right = try #require(all.cols.last)
+        let lit = try #require(half.cols.last)
+        #expect(lit < left + (right - left) * 6 / 10)
+    }
+
     @Test func unsungLettersAreDim() throws {
         let line = word("NO", loud: 1)
         #expect(try render(line, at: 9.9).rows.isEmpty)        // not yet lit: dim, never bright
