@@ -17,7 +17,84 @@ public enum Voices {
 
     /// The lines ready to show: voices split, then loudness. Doing it again changes nothing.
     public static func prepare(_ lines: [LyricLine]) -> [LyricLine] {
-        split(lines)
+        loudness(split(lines))
+    }
+
+    // MARK: Louder means bigger
+
+    /// The biggest a word is drawn, against a normal word.
+    public static let loudest = 1.32
+
+    /// Gives every word (both voices) a size from how loud it is guessed to be sung: bigger in the chorus
+    /// (lines that come round again), for a shouted word (in capitals, or with "!"), for a stretched
+    /// spelling ("sooo") and for a long held note. Worked out afresh each time.
+    public static func loudness(_ lines: [LyricLine]) -> [LyricLine] {
+        let all = lines.flatMap { $0.words + $0.backing }
+        // Lyrics written all in capitals are not shouting.
+        let worded = all.filter { letters($0.text).count >= 2 }
+        let caps = worded.filter { isCapitals($0.text) }.count
+        let shouting = Double(caps) <= 0.3 * Double(worded.count)
+        // The chorus, by the rule the beat uses.
+        var seen: [String: Int] = [:]
+        let keys = lines.map { Rhythm.key($0.text) }
+        for k in keys where k.count >= 8 && k.contains(" ") { seen[k, default: 0] += 1 }
+
+        return lines.enumerated().map { i, line in
+            var l = line
+            let chorus = (seen[keys[i]] ?? 0) >= 2
+            let exclaims = bare(line.text).hasSuffix("!")
+            func size(_ w: LyricWord) -> LyricWord {
+                var w = w
+                var s = 1.0
+                if chorus { s += 0.12 }
+                if exclaims { s += 0.06 }
+                if shouting, isShout(w.text) { s += 0.18 }
+                if bare(w.text).hasSuffix("!") { s += 0.12 }
+                if stretched(w.text) { s += 0.15 }
+                if w.guessed != true { s += 0.2 * held(for: w) }
+                w.loud = min(s, loudest)
+                return w
+            }
+            l.words = l.words.map(size)
+            l.backing = l.backing.map(size)
+            return l
+        }
+    }
+
+    /// How long a note is held by its timing, 0 … 1: from 0.6 s, fully by 1.8 s.
+    static func held(for w: LyricWord) -> Double {
+        LyricStage.smooth(((w.end ?? w.time) - w.time - 0.6) / 1.2)
+    }
+
+    static func letters(_ s: String) -> String { String(s.filter(\.isLetter)) }
+
+    /// The word without quotes or brackets round it.
+    static func bare(_ s: String) -> String {
+        s.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’()[] "))
+    }
+
+    static func isCapitals(_ s: String) -> Bool {
+        let l = letters(s)
+        return l.count >= 2 && l == l.uppercased() && l != l.lowercased()
+    }
+
+    /// A shouted word: in capitals and sounded out. Letters standing for a name ("NYC", "D.J.") are not.
+    static func isShout(_ s: String) -> Bool {
+        guard isCapitals(s) else { return false }
+        let l = letters(s).lowercased()
+        let dotted = s.contains { $0 == "." } && bare(s).dropLast().contains(".")
+        return !dotted && (l.contains { "aeiou".contains($0) } || l.hasSuffix("y"))
+    }
+
+    /// A letter written three or more times running: a note drawn out ("sooo", "yeahhh").
+    static func stretched(_ s: String) -> Bool {
+        var run = 1, last: Character? = nil
+        for ch in s.lowercased() where ch.isLetter {
+            run = ch == last ? run + 1 : 1
+            if run >= 3 { return true }
+            last = ch
+        }
+        return false
     }
 
     // MARK: Second voice
@@ -101,7 +178,7 @@ public enum Voices {
             var t = w.time
             for r in kept {
                 let d = (end - w.time) * Double(r.text.count) / total
-                let p = LyricWord(text: r.text, time: t, end: t + d, loud: w.loud)
+                let p = LyricWord(text: r.text, time: t, end: t + d, loud: w.loud, guessed: w.guessed)
                 if r.inside { backing.append(p) } else { main.append(p) }
                 t += d
             }

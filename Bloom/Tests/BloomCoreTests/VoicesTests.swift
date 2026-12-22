@@ -151,4 +151,85 @@ import Foundation
         let back = try JSONDecoder().decode(LyricLine.self, from: JSONEncoder().encode(l))
         #expect(back == l)
     }
+
+    // MARK: Louder means bigger
+
+    /// Every word of `lines` with how big it is drawn.
+    func sizes(_ lines: [LyricLine]) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for l in lines { for w in l.words + l.backing { out[w.text] = max(out[w.text] ?? 0, w.size) } }
+        return out
+    }
+
+    @Test func theChorusIsLouder() {
+        let out = Voices.prepare(timed("""
+        [00:10.00]I keep on running back to you
+        [00:20.00]Light me up again tonight
+        [00:40.00]Light me up again tonight
+        [01:00.00]Light me up again tonight
+        """))
+        #expect(out[0].words.allSatisfy { $0.size == 1 })
+        for l in out.dropFirst() { #expect(l.words.allSatisfy { $0.size >= 1.12 }) }
+    }
+
+    @Test func shoutedWordsAreBigger() {
+        let s = sizes(Voices.prepare(timed("""
+        [00:02.00]walking slowly down the road at night
+        [00:06.00]thinking about the things you told me
+        [00:10.00]I said NO
+        [00:14.00]then stop!
+        [00:18.00]we drove to NYC and the D.J. played
+        """)))
+        #expect(s["NO"]! >= 1.18)
+        #expect(s["I"] == 1)
+        #expect(s["said"] == 1)
+        #expect(s["stop!"]! >= 1.12)
+        #expect(s["then"]! < s["stop!"]!)
+        // Letters standing for a name are not shouting.
+        #expect(s["NYC"] == 1)
+        #expect(s["D.J."] == 1)
+    }
+
+    @Test func allCapitalsIsNotShouting() {
+        let out = Voices.prepare(timed("""
+        [00:02.00]WALKING SLOWLY DOWN THE ROAD
+        [00:06.00]THINKING ABOUT THE THINGS YOU SAID
+        [00:10.00]I CAN NOT LET YOU GO
+        """))
+        #expect(out.allSatisfy { $0.words.allSatisfy { $0.size < 1.1 } })
+    }
+
+    @Test func heldAndStretchedWordsSwell() {
+        let held = LyricLine(time: 10, text: "Stay with me", end: 12.6, words: [
+            LyricWord(text: "Stay", time: 10, end: 10.2),
+            LyricWord(text: "with", time: 10.2, end: 10.4),
+            LyricWord(text: "me", time: 10.4, end: 12.6),
+        ])
+        let out = Voices.prepare([held] + timed("[00:20.00]oh baby sooo good"))
+        let me = out[0].words[2], stay = out[0].words[0]
+        #expect(me.size >= 1.18)
+        #expect(me.held == 1)
+        #expect(stay.held == 0)
+        #expect(stay.size == 1)
+        let sooo = out[1].words.first { $0.text == "sooo" }!
+        #expect(sooo.size >= 1.15)
+        #expect(sooo.held == 1)
+        #expect(out[1].words.first { $0.text == "good" }!.size == 1)
+    }
+
+    @Test func loudnessStaysInRange() {
+        let shout = LyricLine(time: 10, text: "Hey NOOOO!", end: 14, words: [
+            LyricWord(text: "Hey", time: 10, end: 10.3),
+            LyricWord(text: "NOOOO!", time: 10.3, end: 13.8),
+        ])
+        var again = shout; again.time = 30; again.words = shout.words.map { var w = $0; w.time += 20; w.end! += 20; return w }
+        let out = Voices.prepare([shout] + timed("[00:20.00]quiet words in between here") + [again])
+        for l in out { for w in l.words + l.backing { #expect((1...1.32).contains(w.size)) } }
+        #expect(out[0].words[1].size == 1.32)
+    }
+
+    @Test func theSecondVoiceIsLoudToo() {
+        let out = Voices.prepare(timed("[00:10.00]we walk along the shore (HEY)\n[00:14.00]and talk about the night"))
+        #expect(out[0].backing[0].size >= 1.18)
+    }
 }

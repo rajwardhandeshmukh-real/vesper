@@ -7,9 +7,18 @@ public struct LyricWord: Codable, Equatable, Hashable {
     public var end: Double?
     /// How loud it is guessed to be sung, as a size: 1 normal … 1.32 (see `Voices.loudness`). Nil: 1.
     public var loud: Double?
-    public init(text: String, time: Double, end: Double? = nil, loud: Double? = nil) {
-        self.text = text; self.time = time; self.end = end; self.loud = loud
+    /// True when its timing is estimated from the line (`LRC.timed`), not given by the lyrics service.
+    public var guessed: Bool?
+    public init(text: String, time: Double, end: Double? = nil, loud: Double? = nil, guessed: Bool? = nil) {
+        self.text = text; self.time = time; self.end = end; self.loud = loud; self.guessed = guessed
     }
+
+    /// How big it is drawn, against a normal word.
+    public var size: Double { loud ?? 1 }
+
+    /// How much it is a held note, 0 … 1: spelt drawn out ("sooo"), or really timed as sung for 0.6 s
+    /// or more (fully by 1.8 s). An estimated timing says nothing about how long a note is held.
+    public var held: Double { Voices.stretched(text) ? 1 : guessed == true ? 0 : Voices.held(for: self) }
 }
 
 public struct LyricLine: Codable, Equatable, Hashable {
@@ -99,7 +108,7 @@ public enum LRC {
                 var t = line.time
                 line.words = zip(parts, weights).map { w, wt in
                     defer { t += span * wt / total }
-                    return LyricWord(text: w, time: t, end: t + span * wt / total)
+                    return LyricWord(text: w, time: t, end: t + span * wt / total, guessed: true)
                 }
             }
             if line.end == nil {
