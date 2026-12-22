@@ -16,16 +16,20 @@ public enum Tempo {
         }
     }
 
-    /// How much new sound starts in each frame (spectral flux), `fps` frames a second.
-    static func onsets(_ x: [Float], sampleRate: Double) -> (env: [Float], fps: Double) {
+    /// How much new sound starts in each frame (spectral flux), `fps` frames a second: `env` over the
+    /// whole range, `low` in the low end alone (below 200 Hz: kick, the snare's body, bass), where
+    /// how hard a hit lands still shows. Over the whole range a soft tap or hi-hat rises in hundreds
+    /// of bins and outweighs a kick, which rises in a few.
+    static func onsets(_ x: [Float], sampleRate: Double) -> (env: [Float], low: [Float], fps: Double) {
         let d = max(1, Int((sampleRate / 11025).rounded()))
         let sr = sampleRate / Double(d)
         let n = 1024, hop = 128
         let fps = sr / Double(hop)
+        let lowTop = max(2, Int(200 / (sr / Double(n))))
         guard x.count / d > n * 4,
               let dft = try? vDSP.DiscreteFourierTransform(count: n, direction: .forward,
                                                             transformType: .complexComplex, ofType: Float.self)
-        else { return ([], fps) }
+        else { return ([], [], fps) }
         var y = [Float](repeating: 0, count: x.count / d)
         for i in y.indices {
             var s: Float = 0
@@ -37,39 +41,47 @@ public enum Tempo {
         var frame = [Float](repeating: 0, count: n)
         var re = [Float](repeating: 0, count: n), im = [Float](repeating: 0, count: n)
         var prev = [Float](repeating: 0, count: n / 2), mag = [Float](repeating: 0, count: n / 2)
-        var env: [Float] = []
-        env.reserveCapacity(y.count / hop)
+        var lowPrev = [Float](repeating: 0, count: lowTop), lowMag = [Float](repeating: 0, count: lowTop)
+        var env: [Float] = [], low: [Float] = []
+        env.reserveCapacity(y.count / hop); low.reserveCapacity(y.count / hop)
         var i = 0, first = true
         while i + n <= y.count {
             vDSP.multiply(window, y[i..<(i + n)], result: &frame)
             dft.transform(inputReal: frame, inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
-            var flux: Float = 0
+            var flux: Float = 0, lowFlux: Float = 0
             for k in 1..<(n / 2) {
-                mag[k] = log(1 + 30 * (re[k] * re[k] + im[k] * im[k]).squareRoot())
+                let m = (re[k] * re[k] + im[k] * im[k]).squareRoot()
+                mag[k] = log(1 + 30 * m)
                 flux += max(0, mag[k] - prev[k])
+                if k < lowTop { lowMag[k] = m; lowFlux += max(0, m - lowPrev[k]) }
             }
             env.append(first ? 0 : flux)
+            low.append(first ? 0 : lowFlux)
             first = false
             swap(&prev, &mag)
+            swap(&lowPrev, &lowMag)
             i += hop
         }
         // Only what stands out from its surroundings: subtract a local average, keep the rises.
-        let w = max(Int(fps * 0.4), 1)
-        var sum = [Float](repeating: 0, count: env.count + 1)
-        for (k, v) in env.enumerated() { sum[k + 1] = sum[k] + v }
-        var out = env
-        for k in env.indices {
-            let a = max(k - w, 0), b = min(k + w + 1, env.count)
-            out[k] = max(0, env[k] - (sum[b] - sum[a]) / Float(b - a))
+        func standOut(_ env: [Float]) -> [Float] {
+            let w = max(Int(fps * 0.4), 1)
+            var sum = [Float](repeating: 0, count: env.count + 1)
+            for (k, v) in env.enumerated() { sum[k + 1] = sum[k] + v }
+            var out = env
+            for k in env.indices {
+                let a = max(k - w, 0), b = min(k + w + 1, env.count)
+                out[k] = max(0, env[k] - (sum[b] - sum[a]) / Float(b - a))
+            }
+            let top = out.max() ?? 0
+            if top > 0 { vDSP.divide(out, top, result: &out) }
+            return out
         }
-        let top = out.max() ?? 0
-        if top > 0 { vDSP.divide(out, top, result: &out) }
-        return (out, fps)
+        return (standOut(env), standOut(low), fps)
     }
 
     /// The tempo of a clip of music (mono samples). Nil when it is too short or has no steady beat.
     public static func estimate(samples: [Float], sampleRate: Double) -> Estimate? {
-        let (env, fps) = onsets(samples, sampleRate: sampleRate)
+        let (env, low, fps) = onsets(samples, sampleRate: sampleRate)
         let count = env.count
         guard count > Int(fps * 8) else { return nil }
         let minLag = Int(fps * 60 / 200), maxLag = Int(fps * 60 / 55) + 1
@@ -92,24 +104,48 @@ public enum Tempo {
         }
         guard bestScore > 0 else { return nil }
         // Fine-tune: the period at which the onsets line up best, folded over the whole clip.
-        func fold(_ p: Double) -> (lift: Float, contrast: Float) {
+        func fold(_ p: Double, _ e: [Float]) -> (lift: Float, contrast: Float) {
             let bins = 40
             var h = [Float](repeating: 0, count: bins)
-            for k in 0..<count {
+            for k in 0..<min(count, e.count) {
                 let ph = Double(k).truncatingRemainder(dividingBy: p) / p
-                h[min(Int(ph * Double(bins)), bins - 1)] += env[k]
+                h[min(Int(ph * Double(bins)), bins - 1)] += e[k]
             }
             var s = h
             for b in 0..<bins { s[b] = 0.25 * h[(b + bins - 1) % bins] + 0.5 * h[b] + 0.25 * h[(b + 1) % bins] }
             let mx = s.max() ?? 0, mean = s.reduce(0, +) / Float(bins)
             return (mx - mean, (mx - mean) / max(mx + mean, 1e-9))
         }
-        var period = Double(best), lift: Float = -1, contrast: Float = 0
-        let steps = 240
-        for k in 0...steps {
-            let p = Double(best) * (0.96 + 0.08 * Double(k) / Double(steps))
-            let f = fold(p)
-            if f.lift > lift { lift = f.lift; contrast = f.contrast; period = p }
+        func tuned(_ centre: Double) -> (period: Double, lift: Float, contrast: Float) {
+            var best = (period: centre, lift: Float(-1), contrast: Float(0))
+            let steps = 240
+            for k in 0...steps {
+                let p = centre * (0.96 + 0.08 * Double(k) / Double(steps))
+                let f = fold(p, env)
+                if f.lift > best.lift { best = (p, f.lift, f.contrast) }
+            }
+            return best
+        }
+        // A beat at its own pace, twice as fast or half as fast all land on the beat: each tuned, with
+        // how sharply the low end (kicks, snares, bass) folds together there.
+        func paces(_ p: Double) -> [(period: Double, contrast: Float, low: Float)] {
+            [p, p * 2, p / 2].filter { 60 * fps / $0 > 40 && 60 * fps / $0 < 250 }.map(tuned)
+                .map { ($0.period, $0.contrast, fold($0.period, low).lift) }
+        }
+        let own = paces(Double(best))              // the period found always comes first
+        var period = own[0].period, contrast = own[0].contrast
+        // The beat, not a run of its subdivisions. Busy sixteenths, or a riff on every third eighth,
+        // make a clip most like itself 3/4, 5/4 or 3/2 of a beat later; a grid at that period lands on
+        // the beat and off it by turns, so the glow looks random. Folded at the real beat (or twice
+        // or half as fast) the kicks and snares gather on one moment; at any of those periods they
+        // spread over two or three. So the near relation of the period found whose low end folds
+        // most sharply takes its place, when it is clearly (a quarter) sharper. Where nothing plays
+        // in the low end there is nothing to tell them apart by, and the period found stays.
+        let here = own.map(\.low).max() ?? 0
+        let others = [2.0 / 3, 3.0 / 4, 4.0 / 5, 5.0 / 4]            // with their doubles: 4/3, 3/2, 8/5, 5/2
+            .compactMap { paces(Double(best) * $0).max { $0.low < $1.low } }
+        if let other = others.max(by: { $0.low < $1.low }), other.low > here * 1.25 {
+            period = other.period; contrast = other.contrast
         }
         var bpm = 60 * fps / period
         while bpm >= 160 { bpm /= 2 }
@@ -122,8 +158,8 @@ public enum Tempo {
     }
 }
 
-/// When every beat of the song falls, its accents, and its big moments ("drops"), worked out from the
-/// tempo and the synced lyrics. The scene plays it against the song's clock.
+/// When every beat of the song falls, and its accents, worked out from the tempo and the synced
+/// lyrics. The scene plays it against the song's clock.
 public struct Rhythm: Codable, Equatable, Sendable {
     public var bpm: Double
     /// Beat times, in seconds into the song.
@@ -132,7 +168,8 @@ public struct Rhythm: Codable, Equatable, Sendable {
     public var strengths: [Float]
     /// Every 4th beat starting here is the first of a bar.
     public var downbeat: Int
-    /// The big moments: choruses coming in, the song returning after a break.
+    /// Moments for a burst. No longer worked out or played: the burst belongs to the last second of
+    /// every song (see `BloomScene`). Kept so saved songs and tools that set it still read.
     public var drops: [Double]
     /// 0…1: how sure we are the beats line up with the song.
     public var sure: Float
@@ -158,9 +195,7 @@ public struct Rhythm: Codable, Equatable, Sendable {
         let end = duration > 1 ? duration : 900
         let beats = stride(from: 0.0, to: end, by: p).map { $0 }
         let strengths = beats.indices.map { accent($0, downbeat: 0) * punch }
-        // A big moment every sixteen bars, after an eight-bar opening.
-        let drops = stride(from: 32, to: beats.count, by: 64).map { beats[$0] }.filter { $0 < end - 20 }
-        return Rhythm(bpm: bpm, beats: beats, strengths: strengths, downbeat: 0, drops: drops, sure: 0.2)
+        return Rhythm(bpm: bpm, beats: beats, strengths: strengths, downbeat: 0, drops: [], sure: 0.2)
     }
 
     /// The song's rhythm. `lines` are as the lyrics service gave them: `words` are real timings only
@@ -186,14 +221,14 @@ public struct Rhythm: Codable, Equatable, Sendable {
             }
         }
         if bpm <= 0, realWords, let guess = tempoFromOnsets(onsets.map(\.t)) { bpm = guess }
-        guard bpm > 0 else { return steady(duration: duration, punch: punch).withDrops(from: timed) }
+        guard bpm > 0 else { return steady(duration: duration, punch: punch) }
         while bpm >= 160 { bpm /= 2 }
         while bpm < 70 { bpm *= 2 }
         let p = 60 / bpm
         guard onsets.count >= 4 else {
             var r = steady(bpm: bpm, duration: duration, punch: punch)
             r.sure = tempo == nil ? 0.2 : 0.35
-            return r.withDrops(from: timed)
+            return r
         }
 
         // The grid's phase from all of them, then followed through the song so it never drifts.
@@ -295,38 +330,7 @@ public struct Rhythm: Codable, Equatable, Sendable {
         let lineFit = fit(timed.map(\.time))
         let wordFit = realWords ? fit(timed.flatMap { $0.words.map(\.time) }) : 0
         let sure = Float(min(max(max(lineFit * 1.8, wordFit * 3), 0.2), 1)) * (tempo.map { 0.6 + 0.4 * $0.confidence } ?? 0.7)
-        var r = Rhythm(bpm: bpm, beats: beats, strengths: strengths, downbeat: down, drops: [], sure: sure)
-        r = r.withDrops(from: timed)
-        if r.drops.isEmpty {
-            // No chorus to go by: a big moment every sixteen bars, after an eight-bar opening.
-            r.drops = stride(from: down + 32, to: beats.count, by: 64).map { beats[$0] }.filter { $0 < end - 20 }
-        }
-        return r
-    }
-
-    /// The big moments from the lyrics: a chorus coming in, or the singing coming back after a
-    /// break. Each lands on the nearest first beat of a bar, at least 20 s apart.
-    func withDrops(from lines: [LyricLine]) -> Rhythm {
-        guard !lines.isEmpty, !beats.isEmpty else { return self }
-        var moments: [Double] = Self.sectionStarts(lines).map { lines[$0].time }
-        for i in lines.indices.dropFirst() where lines[i].time - LyricStage.saidEnd(lines[i - 1]) > 12 {
-            moments.append(lines[i].time)
-        }
-        moments.sort()
-        var out: [Double] = []
-        for m in moments where m > 12 {
-            // The bar line at or just before it (a singer often comes in a little ahead).
-            var best: Double? = nil
-            for (k, b) in beats.enumerated() where ((k - downbeat) % 4 + 4) % 4 == 0 && abs(b - m) <= 2.2 * period {
-                if best == nil || abs(b - m) < abs(best! - m) { best = b }
-            }
-            let at = best ?? m
-            if let l = out.last, at - l < 20 { continue }
-            out.append(at)
-        }
-        var r = self
-        r.drops = Array(out.prefix(10))
-        return r
+        return Rhythm(bpm: bpm, beats: beats, strengths: strengths, downbeat: down, drops: [], sure: sure)
     }
 
     static func key(_ s: String) -> String {

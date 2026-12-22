@@ -50,17 +50,19 @@ private func sung(bpm: Double, phase: Double, seconds: Double, barsPerLine: Int 
     return lines
 }
 
-/// A bar of music repeated: each hit is (beat within the 4-beat bar, what): 0 kick, 1 snare, 2 hat,
-/// 3 a soft chord (slow attack, long ring). A little timing noise, like a real player.
-private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Double = 22_050) -> [Float] {
+/// A bar of music repeated: each hit is (beat within the bar, what): 0 kick, 1 snare, 2 hat, 3 a soft
+/// chord (slow attack, long ring), 4 a soft snare tap, 5 a sharp piano or horn stab. A little timing
+/// noise, like a real player. `cycle` is how many beats go round before the pattern repeats.
+private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Double = 22_050,
+                    cycle: Double = 4) -> [Float] {
     let n = Int(seconds * sr)
     var out = [Float](repeating: 0, count: n)
     var rng = SplitMix64(seed: UInt64(bpm * 7))
     let beat = 60 / bpm
     var bar = 0.0
-    while bar * 4 * beat < seconds {
+    while bar * cycle * beat < seconds {
         for (pos, kind) in hits {
-            let t0 = (bar * 4 + pos) * beat + 0.2 + Double(rng.unit() - 0.5) * 0.012
+            let t0 = (bar * cycle + pos) * beat + 0.2 + Double(rng.unit() - 0.5) * 0.012
             let i0 = Int(t0 * sr)
             let len = Int((kind == 3 ? 1.2 : 0.25) * sr)
             for i in 0..<len where i0 + i < n && i0 + i >= 0 {
@@ -70,6 +72,10 @@ private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Dou
                 case 0: v = 0.9 * sin(2 * .pi * (48 + 60 * exp(-t * 30)) * t) * exp(-t * 14)
                 case 1: v = 0.5 * (Double(rng.unit()) * 2 - 1) * exp(-t * 20) + 0.2 * sin(2 * .pi * 190 * t) * exp(-t * 25)
                 case 2: v = 0.1 * (Double(rng.unit()) * 2 - 1) * exp(-t * 70)
+                case 4: v = 0.25 * (Double(rng.unit()) * 2 - 1) * exp(-t * 35)
+                case 5:
+                    let env = min(t / 0.005, 1) * exp(-t * 6)
+                    v = 0.35 * env * (sin(2 * .pi * 233 * t) + sin(2 * .pi * 277 * t) + sin(2 * .pi * 349 * t) + sin(2 * .pi * 466 * t))
                 default:
                     let env = min(t / 0.04, 1) * exp(-t * 2.2)
                     v = 0.18 * env * (sin(2 * .pi * 261.6 * t) + sin(2 * .pi * 329.6 * t) + sin(2 * .pi * 392 * t))
@@ -80,6 +86,19 @@ private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Dou
         bar += 1
     }
     return out
+}
+
+/// A marching snare: kick on 1 and 3, snare on 2 and 4, soft taps on every other sixteenth.
+private let marching: [(Double, Int)] = [(0, 0), (2, 0), (1, 1), (3, 1)]
+    + (0..<16).filter { $0 % 4 != 0 }.map { (Double($0) * 0.25, 4) }
+
+/// Two bars: stabs on every third eighth (3+3+3+3+2+2), a soft snare on 2 and 4, eighth hats.
+private let threeTwoRiff: [(Double, Int)] = [0, 1.5, 3, 4.5, 6, 7].map { ($0, 5) }
+    + [1, 3, 5, 7].map { ($0, 4) } + (0..<16).map { (Double($0) * 0.5, 2) }
+
+/// A tempo that lights the flower on the beat: the beat itself, or twice or half as fast.
+private func onTheBeat(_ found: Double, _ bpm: Double) -> Bool {
+    [bpm, bpm * 2, bpm / 2].contains { abs(found - $0) < $0 * 0.004 }
 }
 
 @Suite struct TempoTests {
@@ -112,6 +131,40 @@ private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Dou
         #expect(abs((est?.bpm ?? 0) - 85.5) < 0.3, "\(est?.bpm ?? 0)")
     }
 
+    /// Busy sixteenths repeat every few sixteenths, so a clip can be most like itself 3/4, 5/4 or 3/2
+    /// of a beat later. A grid at that period lands on the beat, then off it, by turns: the glow looks
+    /// random. Only the beat itself (or its double or half, which still land on it) will do.
+    @Test func findsTheBeatUnderBusySixteenths() {
+        for bpm in [92.0, 104, 118, 126, 134] {
+            let est = Tempo.estimate(samples: groove(bpm: bpm, seconds: 30, hits: marching), sampleRate: 22_050)
+            #expect(onTheBeat(est?.bpm ?? 0, bpm), "\(bpm) → \(est?.bpm ?? 0)")
+        }
+    }
+
+    /// A riff on every third eighth (3+3+3+3+2+2 over two bars) over a soft backbeat: the clip repeats
+    /// every 1.5 beats more than every beat. The beat is still the beat (a 142 BPM song had been read
+    /// as 94.6, two thirds of it).
+    @Test func findsTheBeatUnderAThreeAgainstTwoRiff() {
+        for bpm in [118.0, 134, 142, 150] {
+            let est = Tempo.estimate(samples: groove(bpm: bpm, seconds: 30, hits: threeTwoRiff, cycle: 8), sampleRate: 22_050)
+            #expect(onTheBeat(est?.bpm ?? 0, bpm), "\(bpm) → \(est?.bpm ?? 0)")
+        }
+    }
+
+    /// Swing and 6/8 move in threes: two thirds of their beat is not the beat either, and checking
+    /// for 3-against-2 must not take them there.
+    @Test func swingAndSixEightKeepTheirBeat() {
+        let triplets = (0..<12).map { (Double($0) / 3, 2) }
+        let shuffle: [(Double, Int)] = [(0, 0), (2, 0), (1, 1), (3, 1)] + triplets
+        let sixEight: [(Double, Int)] = [(0, 0), (1, 1), (2, 0), (3, 1), (2.0 / 3, 4), (5.0 / 3, 4)] + triplets
+        for (hits, name) in [(shuffle, "shuffle"), (sixEight, "6/8")] {
+            for bpm in [72.0, 92, 118, 134] {
+                let est = Tempo.estimate(samples: groove(bpm: bpm, seconds: 30, hits: hits), sampleRate: 22_050)
+                #expect(onTheBeat(est?.bpm ?? 0, bpm), "\(name) at \(bpm) → \(est?.bpm ?? 0)")
+            }
+        }
+    }
+
     @Test func silenceHasNoTempo() {
         #expect(Tempo.estimate(samples: [Float](repeating: 0, count: 44_100 * 30), sampleRate: 44_100) == nil)
         #expect(Tempo.estimate(samples: [Float](repeating: 0.1, count: 1000), sampleRate: 44_100) == nil)
@@ -119,6 +172,16 @@ private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Dou
 }
 
 @Suite struct RhythmTests {
+    /// From the clip to the song: the tempo heard in a 3-against-2 riff, lined up by singing that
+    /// comes in on the bar, puts every beat of the song on a real beat.
+    @Test func aClipsBeatsLandOnTheSongsBeats() {
+        let bpm = 150.0, phase = 0.37
+        let est = Tempo.estimate(samples: groove(bpm: bpm, seconds: 30, hits: threeTwoRiff, cycle: 8), sampleRate: 22_050)
+        let r = Rhythm.make(tempo: est, lines: sung(bpm: bpm, phase: phase, seconds: 200), synced: true, duration: 200)
+        let worst = r.beats.map { off($0, bpm: bpm, phase: phase) }.max() ?? 1
+        #expect(worst < 0.03, "\(r.bpm) BPM: a beat \(worst) s off the song's")
+    }
+
     /// Rap: each line comes in on the bar, then a run of syllables on swung sixteenths and triplets,
     /// most of them between the beats. The grid is still right, so the beat should still be sure.
     @Test func rappedLinesAreStillSure() {
@@ -193,36 +256,10 @@ private func groove(bpm: Double, seconds: Double, hits: [(Double, Int)], sr: Dou
         #expect(gaps.allSatisfy { $0 > 0.42 && $0 < 0.58 })
     }
 
-    @Test func choruses_areTheBigMoments() {
-        let p = 0.5
-        // verse (4 unique lines), chorus (the same 4 lines), twice, then a last chorus after a break.
-        var texts: [String] = []
-        for v in 0..<2 {
-            for k in 0..<4 { texts.append("verse \(v) words here number \(k)") }
-            for k in 0..<4 { texts.append("this is the chorus line \(k)") }
-        }
-        var lines = sung(bpm: 120, phase: 0, seconds: 150) { $0 < texts.count ? texts[$0] : "outro words for line \($0)" }
-        lines = Array(lines.prefix(texts.count))
-        // A break, then the chorus once more.
-        let back = lines.last!.time + 24 * p
-        for k in 0..<4 {
-            let t = back + Double(k * 8) * p
-            lines.append(LyricLine(time: t, text: "this is the chorus line \(k)", end: t + 3,
-                                   words: (0..<6).map { LyricWord(text: "w", time: t + Double($0) * p, end: t + Double($0) * p + 0.3) }))
-        }
-        let r = Rhythm.make(tempo: .init(bpm: 120, confidence: 0.8, punch: 0.8), lines: lines, synced: true, duration: 150)
-        let choruses = [lines[4].time, lines[12].time, lines[16].time]
-        #expect(r.drops.count == 3, "\(r.drops)")
-        for (d, c) in zip(r.drops, choruses) { #expect(abs(d - c) <= 2 * p + 0.03, "\(d) vs \(c)") }
-        #expect(zip(r.drops, r.drops.dropFirst()).allSatisfy { $1 - $0 >= 20 })
-    }
-
     @Test func withoutLyricsItIsAnEvenBeat() {
         let r = Rhythm.make(tempo: .init(bpm: 128, confidence: 0.7, punch: 0.9), lines: [], synced: false, duration: 180)
         let gaps = zip(r.beats, r.beats.dropFirst()).map { $1 - $0 }
         #expect(gaps.allSatisfy { abs($0 - 60 / 128) < 1e-9 })
-        #expect(!r.drops.isEmpty)
-        #expect(r.drops.allSatisfy { $0 < 160 })
         #expect(r.sure <= 0.4)
     }
 

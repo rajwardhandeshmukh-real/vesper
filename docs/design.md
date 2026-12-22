@@ -68,9 +68,10 @@ when chosen in System Settings.
   (Yeezus: grey into the red of the tape). Colours keep their hue but are made rich (pastels turn deep
   and saturated), while staying darker than the glowing words; greys stay quiet. The two colours swirl
   round each other like slow smoke and flow faster on every beat; the light pooled behind the flower
-  swells on the beat; the first beat of each bar sends a soft ripple out from the flower; a big moment
-  sends a bigger one. The swirl is tied to the way the camera faces (riding a dragon, the colours sweep
-  round you like a sky), the edges fall away, and a fine one-step grain keeps it from banding.
+  swells on the beat; the first beat of each bar sends a soft ripple out from the flower; the burst in
+  a song's last second sends a bigger one. The swirl is tied to the way the camera faces (riding a
+  dragon, the colours sweep round you like a sky), the edges fall away, and a fine one-step grain
+  keeps it from banding.
 - **Flower from the title:** nine species (rose, peony, lotus, dahlia, ranunculus, anemone, lily,
   camellia, cosmos), picked from the title's hash; two songs in a row never get the same species. Each
   petal is a parametric surface (outline, cup, curl, ruffle, wrap) placed by golden-angle spiral or by
@@ -89,17 +90,26 @@ when chosen in System Settings.
 - **Beat, without listening:** no audio capture and no permission. The tempo is measured from Apple's
   public 30-second preview of the song (found through the iTunes Search API by title, artist and length;
   spectral-flux onsets, autocorrelation with a preference for usual tempos, then a fine fold over the
-  clip; folded into 70–160 BPM and snapped to the half-BPM grid music is usually made on). The beat
+  clip; folded into 70–160 BPM and snapped to the half-BPM grid music is usually made on). The beat,
+  not its subdivisions: busy sixteenths or a riff on every third eighth make a clip most like itself
+  3/4, 5/4 or 3/2 of a beat later, and a grid at that pace lands on the beat and off it by turns, so
+  the glow looked random (a 142 BPM song was read as 94.6, two thirds of it). So the pace
+  found is checked against those near relations (each with its double and half) by folding the low
+  end alone (below 200 Hz: kick, snare body, bass, where a soft tap or hi-hat cannot outweigh a kick):
+  at the real beat the kicks and snares gather on one moment, at the others they spread over two or
+  three; a relation that folds a quarter more sharply takes over. Swing and 6/8 keep their beat, and
+  with nothing in the low end the first pace stays. The beat
   grid is then lined up with the song through its synced lyrics: line starts and real word timings
   (held notes count most) give the phase, followed through the song window by window so it never
-  drifts; lines start on the first beat of a bar, which sets the accents. Choruses (lines that come
-  round again) coming in, and the singing returning after a long break, are the big moments; with no
-  lyrics they fall every sixteen bars. No clip → the file's own BPM tag, or a tempo from word timings,
-  or an even 100 BPM, played more softly. The scene plays these beats against the song's clock, which
-  eases onto Music's position each poll, firing each 40 ms early so the glow peaks on the beat; a seek
-  or pause never causes a burst of beats. How sure it is (how tightly line starts, then words, sit on
-  the beats) sets how sharply the glow rises. The screen saver
-  gets the same beats through the song file. A note of what was found goes to `rhythm.txt`.
+  drifts; lines start on the first beat of a bar, which sets the accents. No clip → the file's own
+  BPM tag, or a tempo from word timings, or an even 100 BPM, played more softly. The scene plays these
+  beats against the song's clock, which eases onto Music's position each poll. Each beat's kick fires
+  early by as long as the glow takes to swell to its brightest (worked out frame by frame from where
+  the glow is and how fast it swells), so the brightest moment is on the beat, to the nearest frame;
+  it had been a fixed 40 ms, which left the glow about 30–70 ms late. A seek or pause never causes a rush of
+  beats. How sure it is (how tightly line starts, then words, sit on the beats) sets how sharply the
+  glow rises. The screen saver gets the same beats through the song file. A note of what was found
+  goes to `rhythm.txt`.
 - **Fire:** only as the song ends: 6.5 s before the end each dragon breathes fire in turn, then all three
   together (not when you skip into the last seconds). ⌘E previews it without using up the real ending.
   The next song never inherits the fire, and each breath is cleared away once its last flame has died
@@ -107,6 +117,12 @@ when chosen in System Settings.
   node: dragons are replaced on every new song, and flames left on a freed node crashed SceneKit
   (fixed 2026-12-22). The flower itself never jumps to
   the beat; it only turns slowly on its Y axis, the opposite way round to the dragons.
+- **Burst:** the biggest glow (everything at its brightest, a strong band of light up the flower, a
+  big ripple through the backdrop, the dragons surging) comes once, as the last second of every song
+  begins, and nowhere else: not when you skip into that second, again if the song plays again. It
+  used to come at "big moments" guessed from the lyrics (choruses coming in, the singing returning
+  after a break, every sixteen bars without lyrics), which the user found did not suit any song.
+  ⌘D previews it.
 - **Dragons:** three green wyrms written in the same floating glowing words (no wings: the user found
   them goofy). The head has a squared skull, heavy angry brow ridges over narrow burning slit-pupil eyes,
   flaring cheekbones with a frill of spikes, smouldering nostrils, long swept-back gnarled horns, curved
@@ -117,15 +133,15 @@ when chosen in System Settings.
   the bloom and falling past the leaves. The orbit radius at each height comes from measuring the flower
   itself, so no part of a dragon passes through any flower (a test checks this for several species).
   Motion is smooth by construction: that orbit radius is widened then blurred (never below what the
-  flower needs) and read as a smooth curve, so turns are gentle arcs; on a drop the dragons' speed and
+  flower needs) and read as a smooth curve, so turns are gentle arcs; on the burst the dragons' speed and
   reach swell and settle on a spring instead of jumping; the body's ripple advances frame by frame; the
-  lunges towards the flower ease in and out over 1.5 s. A test flies them through beats and drops and
+  lunges towards the flower ease in and out over 1.5 s. A test flies them through beats and bursts and
   checks there are no jerks or snaps.
 - **Beat glow:** everything glows a little more than before (camera bloom 1.3, swelling to 2.2 on the
   beat). On every beat the flower's words and the dragons' scales brighten and lift towards white, the
   dragons' eyes and nostrils flare and the camera's bloom swells; on the first beat of each bar a band
   of light also sweeps up the flower and dragons in 0.75 s. Bar downbeats hit hardest, choruses harder.
-  A big moment does all of it harder and makes the dragons surge.
+  The burst, in the last second of every song, does all of it harder and makes the dragons surge.
 - **Zoom:** pinch or the mouse wheel zooms in at the pointer (down to about an eighth of the normal
   distance); drag or two-finger scroll moves around while zoomed; double-click (or a two-finger
   double-tap, or ⌘0) glides back. Zooming in on a dragon keeps it in view as it flies. Only the 3D scene

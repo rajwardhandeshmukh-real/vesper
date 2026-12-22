@@ -271,7 +271,7 @@ enum Menus {
             item("Back to the Normal View", #selector(AppDelegate.normalView), "0"),
             item("Ride a Dragon", #selector(AppDelegate.rideDragon), "r"),
             .separator(),
-            item("Preview a Big Moment", #selector(AppDelegate.previewDrop), "d"),
+            item("Preview the Final Burst", #selector(AppDelegate.previewDrop), "d"),
             item("Preview the Ending Fire", #selector(AppDelegate.previewEnding), "e"),
             .separator(),
             item("Open Screen Saver Settings…", #selector(AppDelegate.screenSaverSettings)),

@@ -3,7 +3,7 @@ import Foundation
 import SceneKit
 @testable import BloomCore
 
-/// The dragons must glide: no jumps, no sudden twists, through beats and big drops alike.
+/// The dragons must glide: no jumps, no sudden twists, through beats and bursts alike.
 @Suite struct SmoothnessTests {
     @Test func dragonsGlideThroughBeatsAndDrops() {
         let b = BloomScene()

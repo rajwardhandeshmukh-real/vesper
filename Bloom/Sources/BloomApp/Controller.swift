@@ -199,10 +199,10 @@ final class Controller {
             // A note of what was found, for troubleshooting.
             let from = tempo.map { String(format: "preview clip (sure %.2f, punch %.2f)", $0.confidence, $0.punch) }
                 ?? (bpmTag > 0 ? "the song's tempo tag" : (tried ? "no clip found" : "no clip yet"))
-            let line = String(format: "%@ — %.1f BPM from %@; lined up by %d lyric lines%@; beats sure %.2f; big moments at %@\n",
+            let line = String(format: "%@ — %.1f BPM from %@; lined up by %d lyric lines%@; beats sure %.2f\n",
                               title, r.bpm, from, source?.lines.count ?? 0,
                               source?.lines.contains { !$0.words.isEmpty } == true ? " (word timing)" : "",
-                              r.sure, r.drops.map { String(format: "%.0fs", $0) }.joined(separator: ", "))
+                              r.sure)
             try? line.write(to: dir.appendingPathComponent("rhythm.txt"), atomically: true, encoding: .utf8)
             DispatchQueue.main.async {
                 guard let self, token == self.loadToken else { return }
@@ -277,7 +277,7 @@ final class Controller {
     /// Menu: the same as the buttons at the top.
     func send(_ c: NowPlayingModel.Command) { model.send(c) }
 
-    /// Menu: see a big moment, or the ending, without waiting for the song to get there.
+    /// Menu: see the last second's burst, or the ending's fire, without waiting for the song to get there.
     func previewDrop() { model.scene.drop() }
     func previewEnding() { model.scene.playFinale() }
 }

@@ -63,7 +63,7 @@ Vesper follows Music on its own: play, skip or seek in Music, or with Vesper's b
 | ⌘= / ⌘- / ⌘0 | Zoom in / out / back to the normal view (or pinch, or scroll) |
 | ⌘R | Ride a dragon (or click one; Esc to get off) |
 | ⌘E | Preview the ending fire |
-| ⌘D | Preview a big moment |
+| ⌘D | Preview the final burst |
 
 ## Privacy
 

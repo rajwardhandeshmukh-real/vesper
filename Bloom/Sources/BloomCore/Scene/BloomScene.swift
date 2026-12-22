@@ -10,9 +10,11 @@ import simd
 ///
 /// Music reactions. Nothing listens to the Mac's sound: the beats come from the song's tempo and
 /// its synced lyrics (`Rhythm`), played against the song's clock.
-///  • every beat: a glow; the first beat of each bar also sends a band of light up the flower
-///    and a ripple through the background, whose colours flow faster with the beat
-///  • a big moment (a chorus coming in) makes the dragons surge
+///  • every beat: a glow, brightest on the beat itself; the first beat of each bar also sends a band
+///    of light up the flower and a ripple through the background, whose colours flow faster with
+///    the beat
+///  • the burst, once, in the song's last second: everything at its brightest, a strong band of
+///    light and ripple, and the dragons surge
 ///  • the petals fall one by one through the song, the last one gone as it ends
 ///  • as the song ends, the dragons breathe fire made of the title's letters
 public final class BloomScene {
@@ -36,7 +38,7 @@ public final class BloomScene {
     private var grow: Float = 1
     private var spin: Float = 0
     private var yaw: Float = 0
-    /// Big drops make the dragons surge: `surgeGoal` jumps and fades; `surge` follows it like a spring,
+    /// The burst makes the dragons surge: `surgeGoal` jumps and fades; `surge` follows it like a spring,
     /// so their speed and reach swell and settle without a jolt.
     private var surge: Float = 0, surgeGoal: Float = 0, surgeVel: Float = 0
     private var jaw: Float = 0
@@ -323,7 +325,8 @@ public final class BloomScene {
             self.manualBeats += 1
         }
     }
-    public func drop() { enqueue { [weak self] in self?.applyDrop() } }
+    /// The burst, now (to preview it). The song's own, in its last second, still comes.
+    public func drop() { enqueue { [weak self] in self?.applyBurst() } }
 
     /// Grow a new flower for this title (built now, on the calling thread). For offline rendering.
     public func show(genome: FlowerGenome, palette: [RGB]) {
@@ -513,13 +516,16 @@ public final class BloomScene {
     // MARK: Music
 
     /// How brightly everything glows: the camera's bloom, and how much more on the beat.
-    static let beatLead = 0.04
     static let bloomBase: CGFloat = 1.3, bloomBeat: CGFloat = 0.9
+    /// How the glow follows a beat: it swells towards the beat's kick, per second (a quick swell when
+    /// the beats are sure, a soft one when they are a guess), while the kick fades.
+    private var glowRise: Float { 12 + 18 * sure }
+    static let kickFade: Float = 3
 
     /// The song's beats, played against its clock.
     private var rhythm: Rhythm?
-    /// The next beat and big moment still to come (beats past the end of the list carry on evenly).
-    private var nextBeat = 0, nextDrop = 0
+    /// The next beat still to come (beats past the end of the list carry on evenly).
+    private var nextBeat = 0
     private var topStrength: Float = 0.8
     /// 0…1 how sure the beats are: unsure ones swell in more softly.
     private var sure: Float = 0.5
@@ -532,9 +538,14 @@ public final class BloomScene {
     /// The ending: each dragon in turn breathes fire, then all three together.
     static let finaleLead: Double = 6.5
     private var finaleDone = false
+    /// The burst comes as the song's last second begins, and nowhere else.
+    static let burstLead: Double = 1
+    private var burstDone = false
     private var finale: [(at: Float, dragon: Int?)] = []
     /// Counts, for the tests.
-    private(set) var beatsPlayed = 0, dropsPlayed = 0, firesBreathed = 0
+    private(set) var beatsPlayed = 0, burstsPlayed = 0, firesBreathed = 0
+    /// Where the song is and how brightly everything glows on the beat, for the tests.
+    var glowForTests: (at: Double, glow: Float) { (songAt, pulse) }
 
     public func setRhythm(_ r: Rhythm?) {
         enqueue { [weak self] in
@@ -557,6 +568,7 @@ public final class BloomScene {
     /// Where in the beats the song is now: after a new song, a new rhythm or a jump.
     private func findPlace() {
         if songAt < songLength - Self.finaleLead - 1 { finaleDone = false }
+        if songAt < songLength - Self.burstLead - 1 { burstDone = false }
         lastSongAt = songAt
         guard let r = rhythm, let last = r.beats.last else { return }
         if songAt >= last {
@@ -566,11 +578,25 @@ public final class BloomScene {
             while lo < hi { let m = (lo + hi) / 2; if r.beats[m] > songAt { hi = m } else { lo = m + 1 } }
             nextBeat = lo
         }
-        nextDrop = r.drops.firstIndex { $0 > songAt } ?? r.drops.count
     }
 
-    /// Whatever beats, big moments and the ending fall between the last frame and this one.
-    private func playRhythm() {
+    /// How long after a kick up to `k` the glow, swelling from where it is now, is at its brightest,
+    /// frame by frame at `dt` (the swell meets the fading kick). A beat's kick comes that much early,
+    /// so the brightest moment is the beat itself.
+    private func glowPeak(kick k: Float, dt: Float) -> Double {
+        guard dt > 0 else { return 0 }
+        let rise = min(dt * glowRise, 1), fade = min(dt * Self.kickFade, 1)
+        var p = pulse + (k - pulse) * rise, kick = k * (1 - fade), frames = 0
+        while frames < 30 {
+            let next = p + (kick - p) * rise
+            if next <= p { break }
+            p = next; kick *= 1 - fade; frames += 1
+        }
+        return Double(frames) * Double(dt)
+    }
+
+    /// Whatever beats, the burst and the ending fall between the last frame and this one.
+    private func playRhythm(_ dt: Float) {
         let prev = lastSongAt, now = songAt
         lastSongAt = now
         guard songRunning else { return }
@@ -580,22 +606,22 @@ public final class BloomScene {
         }
         if now - prev > 0.5 { findPlace(); return }       // a jump ahead: no burst of beats
         if let r = rhythm {
-            // A hair early, so the glow's rise (a few frames) peaks on the beat rather than after it.
-            while beatTime(nextBeat, r) <= now + Self.beatLead {
-                let i = nextBeat
-                nextBeat += 1
-                guard now - beatTime(i, r) < 0.2 else { continue }
-                let bar = ((i - r.downbeat) % 4 + 4) % 4 == 0
+            // Early by as long as the glow takes to swell, so it is brightest on the beat (to the
+            // nearest frame), not after it.
+            while true {
+                let i = nextBeat, at = beatTime(i, r)
                 let st = i < r.strengths.count ? r.strengths[i] : topStrength * Rhythm.accent(i, downbeat: r.downbeat)
-                applyBeat(st, bar: bar)
-            }
-            while nextDrop < r.drops.count, r.drops[nextDrop] <= now {
-                if now - r.drops[nextDrop] < 0.3 { applyDrop() }
-                nextDrop += 1
+                let lead = glowPeak(kick: min(1, max(kick, 0.3 + 0.7 * min(max(st, 0), 1))), dt: dt)
+                guard at <= now + lead + Double(dt) / 2 else { break }
+                nextBeat += 1
+                guard now - at < 0.2 else { continue }
+                applyBeat(st, bar: ((i - r.downbeat) % 4 + 4) % 4 == 0)
             }
         }
         let end = songLength - Self.finaleLead
         if songLength > 20, !finaleDone, prev < end, now >= end { startFinale() }
+        let last = songLength - Self.burstLead
+        if songLength > 2, !burstDone, prev < last, now >= last { burstDone = true; applyBurst() }
     }
 
     private func applyBeat(_ strength: Float, bar: Bool) {
@@ -610,8 +636,10 @@ public final class BloomScene {
         }
     }
 
-    private func applyDrop() {
-        dropsPlayed += 1
+    /// The burst: everything glows its brightest, a strong band of light sweeps up, a big ripple
+    /// spreads, and the dragons surge.
+    private func applyBurst() {
+        burstsPlayed += 1
         kick = 1
         waveStart = time
         waveStrength = 1.3
@@ -787,7 +815,7 @@ public final class BloomScene {
 
         // The song's clock, and whatever beats it passes.
         if songKnown && songRunning { songAt += Double(dt) }
-        playRhythm()
+        playRhythm(dt)
         finale = finale.filter { f in
             if time >= f.at { breatheFire(f.dragon); return false }
             return true
@@ -800,8 +828,8 @@ public final class BloomScene {
 
         // Beat glow: a quick swell (softer when the beat is a guess), a slower fade. The backdrop and
         // the camera's bloom swell with it.
-        pulse += (kick - pulse) * min(dt * (12 + 18 * sure), 1)
-        kick -= kick * min(dt * 3.0, 1)
+        pulse += (kick - pulse) * min(dt * glowRise, 1)
+        kick -= kick * min(dt * Self.kickFade, 1)
         let glow = pulse * 1.1
         flow += dt * (0.12 + 0.7 * pulse)
         applyBackdrop(beat: pulse)
