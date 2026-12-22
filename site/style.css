@@ -165,6 +165,7 @@ main { position: relative; pointer-events: none; }
   letter-spacing: -0.01em;
   transform: scaleY(1.1);
   transform-origin: left bottom;
+  text-wrap: balance;
   color: #fff;
   text-shadow: 0 0 0.32em rgba(255, 116, 180, 0.55), 0 0 0.06em rgba(255, 255, 255, 0.5);
 }
@@ -186,12 +187,14 @@ main { position: relative; pointer-events: none; }
 
 .lede { margin: 0 0 2.25rem; max-width: 31rem; font-size: 1.25rem; line-height: 1.6; color: rgba(255, 238, 245, 0.88); }
 
+.copy p, .steps li { text-wrap: pretty; }   /* no last word left alone on its line */
 h2 {
   margin: 0 0 1.1rem;
   font-weight: 600;
   font-size: clamp(2rem, 3.6vw, 2.9rem);
   line-height: 1.1;
   letter-spacing: -0.005em;
+  text-wrap: balance;               /* no word left alone on a line */
   transform: scaleY(1.06);
   transform-origin: left bottom;
   text-shadow: 0 0 0.4em rgba(255, 116, 180, 0.35), var(--halo);

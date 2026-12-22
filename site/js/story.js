@@ -343,7 +343,7 @@ async function main() {
     return (at.i === j ? 1 - w : 0) + (at.i + 1 === j ? w : 0);
   }
 
-  function happen(at, dt) {
+  function happen(at, dt, rushing = false) {
     const s = at.i + at.b;
 
     // The beat: steady, strongest where the lyric is sung, and never during the flower's growth.
@@ -411,11 +411,11 @@ async function main() {
       if (!ending || at.p < from - 0.05) fireArmed[j] = true;
       else if (fireArmed[j] && at.p >= from) {
         fireArmed[j] = false;
-        if (!still) who.forEach((k) => v.breathe(k));
+        if (!still && !rushing) who.forEach((k) => v.breathe(k));
       }
     });
     if (!ending || at.p < 0.88) burstArmed = true;
-    else if (burstArmed && at.p >= 0.93) { burstArmed = false; if (!still) v.burst(); }
+    else if (burstArmed && at.p >= 0.93) { burstArmed = false; if (!still && !rushing) v.burst(); }
   }
 
   // ---- Each frame.
@@ -433,7 +433,10 @@ async function main() {
     eased = still || Math.abs(scrollY - eased) < 0.5 ? scrollY : eased + (scrollY - eased) * Math.min(dt * 9, 1);
     let at = where(eased);
     if (still) at = at.b > 0.5 ? { i: at.i + 1, p: 0, b: 0 } : { i: at.i, p: at.p, b: 0 };
-    happen(at, dt);
+    // A jump (the End key, a scrollbar drag) sweeps the camera through the scenes in between: it
+    // shows them passing, but sets off no fire or flare on the way. Ordinary scrolling, even a fast
+    // flick, keeps the camera well within half a screen of the page.
+    happen(at, dt, Math.abs(scrollY - eased) > 0.4 * pinH);
     if (!drag && !still) {
       S.yawExtra += spinVel * dt;
       spinVel *= Math.exp(-dt * 2.2);
