@@ -29,6 +29,8 @@ public final class FlowerNode: SCNNode {
     public var kind: FlowerKind { plan.kind }
     /// The line the stem follows, from the bloom to the ground.
     var stemLine: StemLine?
+    /// The bud beside the flower, which opens through the song.
+    var bud: LittleBloom!
 
     private var open: Float = 0     // 0 closed bud … 1 fully open
     private var regrow: Float = 1   // after all petals have fallen: 0 … 1 as the new set grows
@@ -67,13 +69,14 @@ public final class FlowerNode: SCNNode {
         private var arc: [Float] = []           // ∫ r(a) da, for even letter widths along each row
         private static let steps = 48
 
-        init(_ sp: PetalSpec) {
+        /// `angle`: which way it runs (from the flower's axis) at each point from base to tip, if not as `sp` says.
+        init(_ sp: PetalSpec, angle: ((Float) -> Float)? = nil) {
             self.sp = sp
             let n = Self.steps
             mz = [Float](repeating: 0, count: n + 1); my = mz; ang = mz
             for i in 0...n {
                 let t = Float(i) / Float(n)
-                ang[i] = sp.tilt + sp.curl * t * t
+                ang[i] = angle?(t) ?? sp.tilt + sp.curl * t * t
                 if i > 0 {
                     let am = (ang[i] + ang[i - 1]) / 2
                     mz[i] = mz[i - 1] + sin(am) / Float(n)
@@ -180,9 +183,17 @@ public final class FlowerNode: SCNNode {
 
     private func buildCenter() {
         var mb = MeshBuilder()
-        let gold = SIMD3<Float>(1.0, 0.72, 0.22), k = Self.k, lh = Self.lineHeight
+        Self.centre(plan.center, into: &mb)
+        guard !mb.pos.isEmpty else { return }
+        spinNode.addChildNode(SCNNode(geometry: mb.geometry(words)))
+    }
+
+    /// The heart of a flower. A small one has fewer, finer stamens, but words as big as the big one's.
+    static func centre(_ kind: CenterKind, scale: Float = 1, into mb: inout MeshBuilder) {
+        let few = scale < 1, fine: Float = few ? 0.62 : 1
+        let gold = SIMD3<Float>(1.0, 0.72, 0.22), k = Self.k, lh = Self.lineHeight * fine
         func disc(radius R: Float, dome: Float, color: SIMD3<Float>, y: Float = 0) {
-            mb.surface(rows: 14, cols: 40, twoSided: false, thickness: 0, position: { u, v in
+            mb.surface(rows: few ? 5 : 14, cols: few ? 18 : 40, twoSided: false, thickness: 0, position: { u, v in
                 let th = v * .pi, r = u * R
                 return SIMD3(r * sin(th), y + dome * R * (1 - u * u), r * cos(th))
             }, color: { u, v in
@@ -191,12 +202,12 @@ public final class FlowerNode: SCNNode {
             }, uv: { u, v, _ in SIMD2(u * R * v * .pi * k, -u * R * k) })
         }
         func stamens(count: Int, length: Float, ring: Float, color: SIMD3<Float>, tip: SIMD3<Float>, lean: Float) {
-            for i in 0..<count {
+            for i in 0..<(few ? count / 3 : count) {
                 let az = Float(i) * 2.399963
                 let r0 = ring * (0.4 + 0.6 * Float(i % 3) / 2)
                 let len = length * (0.8 + 0.4 * hash2(Float(i), 1, 7))
-                let path: [SIMD3<Float>] = (0...8).map { s in
-                    let t = Float(s) / 8
+                let path: [SIMD3<Float>] = (0...(few ? 4 : 8)).map { s in
+                    let t = Float(s) / (few ? 4 : 8)
                     let r = r0 + lean * len * t * t
                     return SIMD3(sin(az) * r, len * t, cos(az) * r)
                 }
@@ -206,37 +217,35 @@ public final class FlowerNode: SCNNode {
                           row: i % 40, alongOffset: hash2(Float(i), 2, 9))
             }
         }
-        switch plan.center {
+        switch kind {
         case .none: break
         case let .stamens(count, length, discR, dark):
             let c = dark ? SIMD3<Float>(0.16, 0.08, 0.2) : gold
-            disc(radius: discR, dome: 0.5, color: dark ? c : SIMD3(0.65, 0.75, 0.3))
-            stamens(count: count, length: length, ring: discR, color: dark ? c * 1.6 : gold * 0.8,
+            disc(radius: discR * scale, dome: 0.5, color: dark ? c : SIMD3(0.65, 0.75, 0.3))
+            stamens(count: count, length: length * scale, ring: discR * scale, color: dark ? c * 1.6 : gold * 0.8,
                     tip: dark ? SIMD3(0.35, 0.2, 0.45) : SIMD3(1, 0.85, 0.4), lean: 0.6)
         case let .pod(R):
-            disc(radius: R, dome: 0.18, color: SIMD3(0.75, 0.85, 0.35), y: 0.05)
-            stamens(count: 36, length: 0.09, ring: R * 1.05, color: gold * 0.85, tip: SIMD3(1, 0.85, 0.45), lean: 0.9)
+            disc(radius: R * scale, dome: 0.18, color: SIMD3(0.75, 0.85, 0.35), y: 0.05 * scale)
+            stamens(count: 36, length: 0.09 * scale, ring: R * 1.05 * scale, color: gold * 0.85, tip: SIMD3(1, 0.85, 0.45), lean: 0.9)
         case let .disc(R, dome, green):
-            disc(radius: R, dome: dome, color: green ? SIMD3(0.45, 0.8, 0.4) : gold)
+            disc(radius: R * scale, dome: dome, color: green ? SIMD3(0.45, 0.8, 0.4) : gold)
         case .lilyStamens:
             for i in 0..<6 {
                 let az = Float(i) / 6 * 2 * .pi + 0.3
                 let path: [SIMD3<Float>] = (0...14).map { s in
                     let t = Float(s) / 14
-                    return SIMD3(sin(az) * 0.16 * t * t, 0.45 * t, cos(az) * 0.16 * t * t)
+                    return SIMD3(sin(az) * 0.16 * t * t, 0.45 * t, cos(az) * 0.16 * t * t) * scale
                 }
                 mb.ribbon(path: path, normal: { _ in SIMD3(cos(az), 0, -sin(az)) },
                           width: { t in lh * (1 + 2.6 * smoothstep(0.86, 1, t)) },
                           color: { t in lin(t > 0.86 ? SIMD3(0.75, 0.25, 0.1) : SIMD3(0.75, 0.85, 0.55)) },
                           row: i * 5)
             }
-            let pistil: [SIMD3<Float>] = (0...14).map { s in SIMD3(0, 0.52 * Float(s) / 14, 0.02 * Float(s) / 14) }
+            let pistil: [SIMD3<Float>] = (0...14).map { s in SIMD3(0, 0.52 * Float(s) / 14, 0.02 * Float(s) / 14) * scale }
             mb.ribbon(path: pistil, normal: { _ in SIMD3(1, 0, 0) },
                       width: { t in lh * (1.2 + 1.5 * smoothstep(0.9, 1, t)) },
                       color: { _ in lin(SIMD3(0.7, 0.85, 0.5)) }, row: 33)
         }
-        guard !mb.pos.isEmpty else { return }
-        spinNode.addChildNode(SCNNode(geometry: mb.geometry(words)))
     }
 
     // MARK: Shape, for the dragons and the launch animation
@@ -277,7 +286,7 @@ public final class FlowerNode: SCNNode {
     /// Points on the flower's surface with their colour (flower-local), where launch particles land.
     private(set) var cloud: [(p: SIMD3<Float>, c: SIMD3<Float>)] = []
 
-    /// Read back every vertex of the open flower once, after it is built.
+    /// Read back every vertex of the open flower once, after it is built, and of its bud as it opens.
     private func measure() {
         var prof = Profile(), bloom = Profile()
         var all: [(SIMD3<Float>, SIMD3<Float>)] = []
@@ -318,6 +327,11 @@ public final class FlowerNode: SCNNode {
             node.childNodes.forEach { visit($0, inBloom) }
         }
         visit(self, false)
+        // The dragons keep clear of the bud however far it has opened; everything else starts with it shut.
+        let shut = all
+        for step in 1...16 { bud.shape(Float(step) / 16); visit(bud, false) }
+        bud.shape(0)
+        all = shut
         prof.top = top
         profile = prof
         bloomProfile = bloom
@@ -340,8 +354,10 @@ public final class FlowerNode: SCNNode {
     /// Extra glow on the beat, the band of light sweeping up on each beat, and the launch reveal
     /// front (world heights).
     func setGlow(pulse: Float, reveal: Float, wave: Float = 0, waveY: Float = -100) {
-        for (m, lift) in [(words, 1), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
-            m.setValue(NSNumber(value: pulse * lift), forKey: "pulse")
+        // Left alone at the end, the small flower keeps a glow of its own between the beats.
+        let alone = 0.3 * smoothstep(0.8, 1, bud.open) * max(1 - pulse, 0)
+        for (m, lift) in [(words, 1), (bud.words, 1), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
+            m.setValue(NSNumber(value: pulse * lift + (m === bud.words ? alone : 0)), forKey: "pulse")
             m.setValue(NSNumber(value: reveal), forKey: "reveal")
             m.setValue(NSNumber(value: wave), forKey: "wave")
             m.setValue(NSNumber(value: waveY), forKey: "waveY")
@@ -362,8 +378,9 @@ public final class FlowerNode: SCNNode {
         return copy
     }
 
-    /// Same flower, new colours: carry over how open it is and which petals have fallen.
+    /// Same flower, new colours: carry over how open it and its bud are, and which petals have fallen.
     func adoptState(from old: FlowerNode) {
+        bud.shape(old.bud.open)
         open = old.open
         regrow = old.regrow
         for (p, o) in zip(petals, old.petals) {

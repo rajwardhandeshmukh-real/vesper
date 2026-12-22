@@ -51,10 +51,11 @@ public struct MeshBuilder {
     /// Texture: x runs along the path (`alongScale` per scene unit), y wraps round once per `aroundRepeat`;
     /// `twist` moves the rows round the tube as they go along it. `even`: a tube's rows are wider where it is
     /// thicker; this makes the words longer there by as much, so the letters keep their shape.
+    /// `from`: which side the rows start on, for a tube that is made again and again as it moves.
     mutating func tube(path: [SIMD3<Float>], sides: Int = 10,
                        radius: (Float) -> Float, color: (Float) -> SIMD4<Float>,
                        alongScale: Float = 1, aroundRepeat: Float = 1, alongOffset: Float = 0,
-                       aroundOffset: Float = 0, twist: Float = 0, even: Bool = false,
+                       aroundOffset: Float = 0, twist: Float = 0, even: Bool = false, from: SIMD3<Float>? = nil,
                        shade: ((Float, SIMD3<Float>) -> SIMD4<Float>)? = nil) {
         guard path.count >= 2 else { return }
         let n = path.count
@@ -64,7 +65,7 @@ public struct MeshBuilder {
             tangents.append(simd_normalize(b - a))
         }
         // Parallel-transport frames so the tube doesn't twist.
-        var normal = simd_cross(tangents[0], abs(tangents[0].y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0))
+        var normal = from ?? simd_cross(tangents[0], abs(tangents[0].y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0))
         normal = simd_normalize(normal)
         let base = vertexCount
         var arc: Float = 0

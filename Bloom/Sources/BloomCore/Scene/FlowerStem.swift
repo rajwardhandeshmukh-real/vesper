@@ -24,20 +24,21 @@ struct StemPlan {
     var thorns: Int = 0
     var tint: SIMD3<Float>         // this kind's green
 
-    /// A bud still closed, on a shoot of its own: where the shoot leaves the stem, how far out and up it
-    /// goes, and how big the bud is.
-    struct Bud { var at: Float, out: Float, up: Float, radius: Float, length: Float, sepals: Int }
+    /// The bud beside the flower, on a shoot of its own, which opens through the song: where the shoot leaves
+    /// the stem, how far out and up it goes, and how big the bud is; then what it opens into: how many petals
+    /// (at most), how big next to the big flower, and how far over it nods (from upright).
+    struct Bud { var at: Float, out: Float, up: Float, radius: Float, length: Float, sepals: Int, petals: Int, size: Float, nod: Float }
     var bud: Bud {
         switch leaves {
-        case .rose: Bud(at: 1.3, out: 0.42, up: 0.36, radius: 0.088, length: 0.28, sepals: 5)
-        case .peony: Bud(at: 1.42, out: 0.46, up: 0.36, radius: 0.11, length: 0.2, sepals: 4)
-        case .lotus: Bud(at: 1.02, out: 0.48, up: 0, radius: 0.118, length: 0.38, sepals: 0)
-        case .dahlia: Bud(at: 1.4, out: 0.46, up: 0.38, radius: 0.094, length: 0.17, sepals: 6)
-        case .ranunculus: Bud(at: 1.2, out: 0.4, up: 0.36, radius: 0.086, length: 0.155, sepals: 5)
-        case .anemone: Bud(at: 1.2, out: 0.46, up: 0, radius: 0.082, length: 0.2, sepals: 0)
-        case .lily: Bud(at: 0.86, out: 0.36, up: 0.2, radius: 0.052, length: 0.38, sepals: 0)
-        case .camellia: Bud(at: 1.12, out: 0.34, up: 0.28, radius: 0.09, length: 0.19, sepals: 5)
-        case .cosmos: Bud(at: 1.2, out: 0.4, up: 0.46, radius: 0.064, length: 0.125, sepals: 7)
+        case .rose: Bud(at: 1.3, out: 0.42, up: 0.36, radius: 0.088, length: 0.28, sepals: 5, petals: 15, size: 0.34, nod: 0.85)
+        case .peony: Bud(at: 1.42, out: 0.46, up: 0.36, radius: 0.11, length: 0.2, sepals: 4, petals: 18, size: 0.34, nod: 0.85)
+        case .lotus: Bud(at: 1.02, out: 0.44, up: 0, radius: 0.118, length: 0.38, sepals: 0, petals: 22, size: 0.38, nod: 0.6)
+        case .dahlia: Bud(at: 1.4, out: 0.46, up: 0.38, radius: 0.094, length: 0.17, sepals: 6, petals: 28, size: 0.36, nod: 0.85)
+        case .ranunculus: Bud(at: 1.2, out: 0.4, up: 0.36, radius: 0.086, length: 0.155, sepals: 5, petals: 20, size: 0.42, nod: 0.85)
+        case .anemone: Bud(at: 1.2, out: 0.41, up: 0, radius: 0.082, length: 0.2, sepals: 0, petals: 12, size: 0.3, nod: 0.8)
+        case .lily: Bud(at: 0.86, out: 0.36, up: 0.2, radius: 0.052, length: 0.38, sepals: 0, petals: 6, size: 0.36, nod: 1.1)
+        case .camellia: Bud(at: 1.12, out: 0.34, up: 0.28, radius: 0.09, length: 0.19, sepals: 5, petals: 25, size: 0.36, nod: 0.85)
+        case .cosmos: Bud(at: 1.2, out: 0.4, up: 0.46, radius: 0.064, length: 0.125, sepals: 7, petals: 11, size: 0.3, nod: 0.9)
         }
     }
 
@@ -119,7 +120,7 @@ struct StemLine {
 }
 
 /// Builds leaves and stalks out of the title's words, all into two meshes: closed tubes and open blades.
-private struct Greenery {
+struct Greenery {
     var tubes = MeshBuilder()
     var blades = MeshBuilder()
     var rng: SplitMix64
@@ -132,13 +133,13 @@ private struct Greenery {
     /// A round stalk. Its rows of words always close up with no seam, and wind slowly round it. `small`: how
     /// much smaller than usual the words are, so that a tiny part still looks solid.
     mutating func stalk(_ path: [SIMD3<Float>], radius: (Float) -> Float, sides: Int = 10, twist: Float = 0.9, small: Float = 1,
-                        shade: ((Float, SIMD3<Float>) -> SIMD3<Float>)? = nil, color: @escaping (Float) -> SIMD3<Float>) {
+                        from: SIMD3<Float>? = nil, shade: ((Float, SIMD3<Float>) -> SIMD3<Float>)? = nil, color: @escaping (Float) -> SIMD3<Float>) {
         let mean = (0...8).reduce(Float(0)) { $0 + radius(Float($1) / 8) } / 9
         let rows = max((2 * .pi * mean / (Self.row * small)).rounded(), 2)
         let around = Float(Int(rng.range(0, 40)))
         tubes.tube(path: path, sides: sides, radius: radius, color: { _ in .zero }, alongScale: Self.k / small,
                    aroundRepeat: rows / Float(WordTexture.rows), alongOffset: rng.range(0, 1),
-                   aroundOffset: around / Float(WordTexture.rows), twist: twist * Self.k * 0.25, even: true,
+                   aroundOffset: around / Float(WordTexture.rows), twist: twist * Self.k * 0.25, even: true, from: from,
                    shade: { s, d in lin(shade?(s, d) ?? color(s)) })
     }
 
@@ -358,67 +359,69 @@ extension FlowerNode {
         case .lily: lilyLeaves(&g, line, radius)
         default: break
         }
-        // The bud grows where it has the most room between the leaves.
-        let foliage = stride(from: 0, to: g.blades.pos.count, by: 9).map { SIMD3(g.blades.pos[$0], g.blades.pos[$0 + 1], g.blades.pos[$0 + 2]) }
-        let join = line.point(sp.bud.at)
-        var budAz: Float = 0, most: Float = -1
-        for i in 0..<48 {
-            let az = Float(i) / 48 * 2 * .pi
-            let spots = [Float(0.1), 0.5, 1].map { join + SIMD3(sin(az) * sp.bud.out, sp.bud.up + sp.bud.length * $0, cos(az) * sp.bud.out) }
-            let room = foliage.reduce(Float(9)) { m, p in min(m, spots.map { simd_distance_squared($0, p) }.min()!) }
-            if room > most { (budAz, most) = (az, room) }
+        growBud(line, sp.bud, green: green(sp.bud.at - sp.bud.up), from: radius(sp.bud.at), among: g.blades)
+        for (mesh, material) in [(g.tubes, stemWords), (g.blades, leafWords)] where !mesh.pos.isEmpty {
+            let node = SCNNode(geometry: mesh.geometry(material))
+            node.renderingOrder = LittleBloom.greenOrder
+            addChildNode(node)
         }
-        g.tint = green(sp.bud.at - sp.bud.up)
-        bud(&g, line, sp.bud, az: budAz, from: radius(sp.bud.at))
-        addChildNode(SCNNode(geometry: g.tubes.geometry(stemWords)))
-        if !g.blades.pos.isEmpty { addChildNode(SCNNode(geometry: g.blades.geometry(leafWords))) }
     }
 
     // MARK: The bud
 
-    /// A shoot with a closed bud: the title's words wind round it as its petals would, and small green
-    /// leaves still hold it.
-    private func bud(_ g: inout Greenery, _ line: StemLine, _ b: StemPlan.Bud, az: Float, from r: Float) {
-        let out = SIMD3<Float>(sin(az), 0, cos(az)), green = g.tint, blush = self.blush
+    /// The bud, on the side of the stem where it will have the most room once it is open: between the leaves,
+    /// and clear of the big petals as they turn above it.
+    private func growBud(_ line: StemLine, _ b: StemPlan.Bud, green: SIMD3<Float>, from r: Float, among leaves: MeshBuilder) {
         let join = line.point(b.at)
-        // Off the stem, or up from the ground beside it.
-        let tip = join + out * b.out + SIMD3(0, b.up, 0)
-        let foot = b.up > 0 ? join : line.point(StemLine.length) + out * 0.1
-        let bend = b.up > 0 ? join + out * b.out * 0.8 + SIMD3(0, b.up * 0.15, 0) : SIMD3(foot.x, tip.y - 0.5, foot.z) + out * b.out * 0.9
-        let steps = b.up > 0 ? 20 : 40
-        let shoot: [SIMD3<Float>] = (0...steps).map { i in
-            let u = Float(i) / Float(steps), v = 1 - u
-            return foot * (v * v) + bend * (2 * v * u) + tip * (u * u)
+        func site(_ az: Float) -> LittleBloom.Site {
+            // Off the stem, or up from the ground beside it.
+            let out = SIMD3<Float>(sin(az), 0, cos(az)), tip = join + out * b.out + SIMD3(0, b.up, 0)
+            let foot = b.up > 0 ? join : line.point(StemLine.length) + out * 0.1
+            let bend = b.up > 0 ? join + out * b.out * 0.8 + SIMD3(0, b.up * 0.15, 0) : SIMD3(foot.x, tip.y - 0.5, foot.z) + out * b.out * 0.9
+            return .init(foot: foot, bend: bend, tip: tip, out: out, thin: b.up > 0 ? min(0.017, r * 0.55) : 0.019)
         }
-        let thin = b.up > 0 ? min(0.017, r * 0.55) : 0.019
-        g.stalk(shoot, radius: { thin * (0.85 + 0.9 * exp(-$0 / 0.1)) }, sides: 8, twist: 0, small: 0.7) { mixc(green, blush, 0.3 * $0) }
-
-        let axis = simd_normalize(tip - shoot[steps - 2])
-        let side = simd_normalize(simd_cross(axis, simd_normalize(out + SIMD3(0, 0.01, 0)))), front = simd_cross(side, axis)
-        /// Its outline: round below, drawn out to a point.
-        func girth(_ u: Float) -> Float {
-            let e = pow(min(max(u, 0), 1) + 0.03, 0.55) * pow(max(1 - u, 0), 0.62)
-            return max(b.radius * e / 0.595, 0.004)
-        }
-        let deep = colors.deepBand.simd, pale = mixc(blush, SIMD3(1, 0.95, 0.98), 0.5)
-        let phase = g.rng.range(0, 6.28)
-        let core = (0...22).map { tip + axis * (b.length * (Float($0) / 22 - 0.03)) }
-        g.stalk(core, radius: girth, sides: 20, twist: 3.4, small: 0.8, shade: { u, d in
-            // Three petals wrapped round each other: each one's edge is a pale line winding up to the point.
-            let round = atan2(simd_dot(d, side), simd_dot(d, front)) + u * 3.6 + phase
-            let edge = pow(0.5 + 0.5 * cos(round * 3), 5)
-            return mixc(mixc(deep, blush, 0.6 + 0.4 * u) * 1.5, pale * 1.8, 0.85 * edge)
-        }) { _ in blush }
-
-        for i in 0..<b.sepals {
-            let a = (Float(i) + g.rng.range(-0.1, 0.1)) / Float(b.sepals) * 2 * .pi
-            let around = side * cos(a) + front * sin(a), reach = g.rng.range(0.6, 0.8)
-            let path: [SIMD3<Float>] = (0...12).map { j in
-                let u = Float(j) / 12
-                // Up along the bud, letting go of it near the tip.
-                return tip + axis * (b.length * (reach * u - 0.04)) + around * (girth(reach * u) * smoothstep(-0.2, 0.25, u) + 0.004 + 0.045 * pow(u, 4))
+        let little = LittleBloom(plan: b, flower: plan, colors: colors, green: green, blush: blush, seed: genome.seed ^ 0xB0D,
+                                 site: site(0), words: words, stemWords: stemWords, leafWords: leafWords)
+        little.shape(1)
+        let small = Self.vertices(little.petalNode.geometry, about: 60).map { $0 - join }
+        let low = small.map(\.y).min()! + join.y - 0.15, high = small.map(\.y).max()! + join.y + 0.15
+        let foliage = stride(from: 0, to: leaves.pos.count, by: 9).map { SIMD3(leaves.pos[$0], leaves.pos[$0 + 1], leaves.pos[$0 + 2]) }
+            .filter { $0.y > low && $0.y < high }
+        // The big petals go round their own axis: what counts is how high up it and how far from it they reach.
+        let big = petals.flatMap { p in
+            Self.vertices(p.hinge.geometry, about: 14).map { v -> SIMD2<Float> in
+                let q = p.node.simdPosition + v
+                return SIMD2(simd_length(SIMD2(v.x, v.z + p.spec.baseRadius)), q.y)
             }
-            g.blade(path, face: around, .init(width: 0.26 * b.radius + 0.008, base: 0.35, tip: 0.8, fold: -0.25, curl: 0, veins: 0, rib: false))
+        }
+        let upright = headPivot.simdOrientation.inverse
+        var best: Float = 0, most: Float = -1
+        for i in 0..<48 {
+            let az = Float(i) / 48 * 2 * .pi, turn = simd_quatf(angle: az, axis: SIMD3(0, 1, 0))
+            var room = Float(9)
+            for v in small {
+                let p = join + turn.act(v), q = upright.act(p), swept = SIMD2(simd_length(SIMD2(q.x, q.z)), q.y)
+                for l in foliage { room = min(room, simd_distance_squared(l, p)) }
+                for l in big { room = min(room, simd_distance_squared(l, swept)) }
+                if room < most { break }
+            }
+            if room > most { (best, most) = (az, room) }
+        }
+        little.site = site(best)
+        little.shape(0)
+        addChildNode(little)
+        bud = little
+    }
+
+    /// About so many of a mesh's vertices, evenly picked.
+    private static func vertices(_ g: SCNGeometry?, about n: Int) -> [SIMD3<Float>] {
+        guard let s = g?.sources(for: .vertex).first else { return [] }
+        return s.data.withUnsafeBytes { raw in
+            stride(from: 0, to: s.vectorCount, by: max(s.vectorCount / n, 1)).map { i in
+                let o = s.dataOffset + i * s.dataStride
+                return SIMD3(raw.loadUnaligned(fromByteOffset: o, as: Float.self), raw.loadUnaligned(fromByteOffset: o + 4, as: Float.self),
+                             raw.loadUnaligned(fromByteOffset: o + 8, as: Float.self))
+            }
         }
     }
 

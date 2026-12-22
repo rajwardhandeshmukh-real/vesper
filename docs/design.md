@@ -204,8 +204,9 @@ when chosen in System Settings.
   bloom keeps the same size; if the dragon is too close to fit the whole bloom, the view pulls back
   along its bearing instead. While riding, the song title and artist sit at the top centre, the side
   lyrics and badge hide, and the lyrics are written round the flower on an oval that hugs the bloom's
-  real outline (measured every frame): short lines arch over the top, long ones carry on round the
-  bottom, reading left to right; lines slide in round the oval from the left and leave to the right.
+  real outline (measured every frame) but never rises into the title, which sits lower under a notch
+  (`RideTitle.bottom`, with room for the loudest word): short lines arch over the top, long ones carry on
+  round the bottom, reading left to right; lines slide in round the oval from the left and leave to the right.
   As in the normal view, louder words are bigger and each letter fills with light and glows in the
   album's colour as it is sung; a second voice runs smaller, in italics, round an oval just inside the
   main one (on the flower side), rising in when it is about to be sung. Double-click, Esc, ⌘0 or
@@ -223,11 +224,21 @@ when chosen in System Settings.
   once a minute and a flat leaf seen from its edge is only a line. Rose: five toothed leaflets and hooked
   thorns. Peony: long fingers in threes. Lotus: round pads on stalks of their own. Dahlia: facing pairs.
   Ranunculus: cut like parsley. Anemone: a ruff under the bloom. Lily: slim blades up the whole stem.
-  Camellia: glossy ovals. Cosmos: threads, each a single line of the title. Each also carries one closed bud
-  in the petals' colour, its words wound round it like furled petals, on a shoot that grows wherever there is
-  the most room between the leaves. The sepals differ too (a lily
-  has none). The ring of lyrics is measured from the bloom alone, the dragons' path from everything.
-  Pictures: `BloomPreview --stem outDir ["Title"] [kind …]`.
+  Camellia: glossy ovals. Cosmos: threads, each a single line of the title. The sepals
+  differ too (a lily has none). The ring of lyrics is measured from the bloom alone, the dragons' path from
+  everything. Each also carries one bud.
+- **The bud** (`LittleBloom.swift`) grows on a shoot of its own, on the side of the stem where it will have the
+  most room once open (clear of the leaves, and of the big petals however they turn). It opens through the
+  song, from the first petal's fall until halfway through the last one's (`BloomScene.budOpening`), into a
+  small flower of the same kind, about a third of the big one's size: one flower a song, and this is what is
+  left of it. Its petals are the big one's, scaled down (an even pick where there are many). Shut, they are
+  wrapped along the bud's outline; as it opens, each one's bend, width, cup and length go over to its open
+  shape, the outermost first, while the sepals fold back and the shoot nods over. The mesh is made afresh at
+  each step (under 2 ms), so letters are never stretched. The dragons' room is measured with the bud at every
+  stage. An unseen copy of its petals (`veil`) hides the stem and leaves behind it, which are drawn last;
+  dragons and big petals still show through. Left alone at the end it keeps a small glow between beats.
+  Pictures: `BloomPreview --bud outDir ["Title"] [kind …]`.
+- Stem pictures: `BloomPreview --stem outDir ["Title"] [kind …]`.
 - **Launch:** the app opens on a splash: the note-bloom mark and VESPER ("A FLOWER FOR EVERY SONG") in
   the middle of a pane of frosted, fluted glass tinted by soft drifting pools of the album's colours.
   After 2.6 s the glass melts away (fades, blurs and swells slightly over 1.3 s) while the scene holds

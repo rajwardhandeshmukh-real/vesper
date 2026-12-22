@@ -447,6 +447,36 @@ import CoreGraphics
                 LyricLine(time: 30, text: "Later", end: 32)]
     }
 
+    /// The words round the flower stay clear of the song's title and artist above them, whatever the
+    /// window, with a notch or without, even when the bloom fills the view and the words are the loudest.
+    @Test(arguments: [(1470.0, 956.0, 38.0), (1512, 982, 33), (1280, 832, 38), (1400, 860, 0), (900, 560, 0),
+                      (900, 1300, 0), (1920, 1080, 0), (2560, 1440, 0)])
+    func theRingStaysBelowTheTitle(_ w: Double, _ h: Double, _ notch: Double) throws {
+        let size = CGSize(width: w, height: h), scale = RootView.scale(for: size)
+        let m = NowPlayingModel()
+        m.setSong(id: "x", title: "Sample (gj) Song", artist: "Sample Artist, Qj", album: "", palette: [], duration: 60)
+        m.topInset = notch
+        func rows(_ v: some View) throws -> ClosedRange<Int> {
+            let r = try pixels(v.frame(width: w, height: h, alignment: .top).background(Color.black))
+            let bright = (0..<r.h).filter { y in (0..<r.w).contains { r.px[(y * r.w + $0) * 4] > 110 } }
+            return try #require(bright.first)...(try #require(bright.last))
+        }
+        let title = try rows(RideTitle(model: m, scale: scale))
+        let loud = [("Étoiles", 10.0, 10.4), ("ÅBLAZE", 10.4, 13.0), ("tonight", 13.0, 13.4)].map {
+            LyricWord(text: $0.0, time: $0.1, end: $0.2, loud: Voices.loudest)
+        }
+        for up in [0.3, 0.6, 0.95] as [Float] {
+            let frame = BloomScene.RideFrame(amount: 1, centre: SIMD2(0, 0.07), reach: SIMD3(0.8, up, 0.7))
+            let words = try rows(Canvas { g, s in
+                LyricRing.draw(&g, size: s, lines: [LyricLine(time: 10, text: "Étoiles ÅBLAZE tonight", end: 14, words: loud)],
+                               time: 12.8, frame: frame, scale: scale, topInset: notch)
+            })
+            #expect(Double(words.lowerBound - title.upperBound) >= 5 * scale,
+                    "the words start at \(words.lowerBound), the title ends at \(title.upperBound)")
+            #expect(words.upperBound < Int(h * 0.75))
+        }
+    }
+
     @Test func theSecondVoiceRunsRoundInsideTheRing() throws {
         // Both sung and still up (the main voice holds its last word to 12.6).
         let alone = brightInsideAndOut(try ring(duet(backing: false), at: 12.5))

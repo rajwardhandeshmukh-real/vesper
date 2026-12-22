@@ -119,6 +119,7 @@ public final class BloomScene {
             dragons.append(d)
             let f = SCNNode()
             f.name = "flames \(i)"
+            f.renderingOrder = LittleBloom.fireOrder       // over whatever it burns in front of
             scene.rootNode.addChildNode(f)
             flames.append(f)
         }
@@ -739,6 +740,18 @@ public final class BloomScene {
         return n <= 1 ? end : start + (end - start) * Double(k) / Double(n - 1)
     }
 
+    /// How far the bud beside the flower has opened by then (0 … 1): it starts as the first petal falls, and is
+    /// wide open while the last one is still on its way down.
+    static func budOpening(at t: Double, petals n: Int, length: Double) -> Float {
+        let from = petalTime(0, of: n, length: length), to = petalTime(n - 1, of: n, length: length) + petalFall * 0.5
+        return Float(min(max((t - from) / max(to - from, 1), 0), 1))
+    }
+
+    private func openBud(_ dt: Float) {
+        guard songKnown, let f = flower, intro == nil, grow >= 1, !f.petals.isEmpty else { return }
+        f.bud.open(towards: Self.budOpening(at: songAt, petals: f.petals.count, length: songLength), dt: dt)
+    }
+
     private func schedulePetals(_ dt: Float) {
         guard songKnown, let f = flower, intro == nil else { return }
         let n = f.petals.count
@@ -765,6 +778,15 @@ public final class BloomScene {
     }
 
     var fallLayerForTests: SCNNode { fallLayer }
+    /// For pictures: the flower as it is that far through the song's petals, without the dragons. Gives where
+    /// its bud is and which way that faces.
+    public func previewBud(_ share: Float) -> (at: SIMD3<Float>, out: SIMD3<Float>) {
+        guard let f = flower else { return (.zero, SIMD3(0, 0, 1)) }
+        dragons.forEach { $0.isHidden = true }
+        for (i, p) in f.petals.enumerated() { p.shed = Float(i) < share * Float(f.petals.count); p.node.isHidden = p.shed }
+        f.bud.shape(share)
+        return (f.simdConvertPosition(f.bud.site.tip, to: nil), simd_normalize(f.simdConvertVector(f.bud.site.out, to: nil)))
+    }
 
     private struct Falling { let node: SCNNode; var vel, spin: SIMD3<Float>; var age, phase, fade: Float; let sink: Float }
 
@@ -883,6 +905,7 @@ public final class BloomScene {
         }
         holder.simdEulerAngles = SIMD3(0.025 * sin(time * 0.31), yaw, 0.03 * sin(time * 0.4))
         schedulePetals(dt)
+        openBud(dt)
         updateFalling(dt, glow: glow)
 
         for d in dragons {

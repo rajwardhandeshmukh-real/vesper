@@ -197,7 +197,8 @@ public enum WebExport {
 
         /// One mesh per element of `g`.
         private mutating func meshes(_ g: SCNGeometry) -> [Int] {
-            guard let vs = g.sources(for: .vertex).first else { return [] }
+            guard let vs = g.sources(for: .vertex).first,
+                  g.firstMaterial?.colorBufferWriteMask != [] else { return [] }          // only hides others: nothing to see
             let vc = vs.vectorCount
             // A sphere's points come back at radius 0.5 whatever its radius: scale them to it.
             var scale: Float = 1

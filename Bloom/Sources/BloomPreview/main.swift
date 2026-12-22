@@ -175,15 +175,34 @@ if args.count > 2, args[1] == "--ui" {
         save(playing(at: 43.8), "ui_break_dots_late.png")
         save(ZStack(alignment: .topLeading) {
             Image(nsImage: riding).resizable()
-            VStack(spacing: 6) {
-                Text(title).font(.system(size: 30, weight: .regular, design: .serif).italic()).foregroundStyle(.white)
-                Text("SAMPLE ARTIST").font(.system(size: 10.5, weight: .semibold, design: .serif)).tracking(2.6)
-                    .foregroundStyle(Color(red: 1, green: 0.74, blue: 0.87).opacity(0.7))
-            }
-            .padding(.top, 30).frame(maxWidth: .infinity, alignment: .top)
+            RideTitle(model: model, scale: 1).frame(maxWidth: .infinity, alignment: .top)
             TransportBar(model: model, scale: 0.92).padding(.trailing, 34).padding(.bottom, 30)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }, "ui_riding.png")
+        // The whole ride as in full screen on a Mac with a notch (black here), the words round the flower
+        // at three moments and the loudest they get.
+        let full = CGSize(width: 1470, height: 956), sc = full.height / 860 < full.width / 1400 ? full.height / 860 : full.width / 1400
+        model.topInset = 38
+        let sung = [("Light", 1.0), ("me", 1.32), ("up", 1.32), ("in", 1.0), ("evening", 1.32), ("colours", 1.32)].enumerated().map {
+            LyricWord(text: $1.0, time: 10 + Double($0) * 0.5, end: 10.5 + Double($0) * 0.5, loud: $1.1)
+        }
+        for k in 0..<3 {
+            for _ in 0..<150 { b.frame(dt: 1 / 60) }
+            let shot = r.snapshot(atTime: 14 + Double(k) * 2.5, with: full, antialiasingMode: .multisampling4X), ride = b.rideFrame
+            let ir = ImageRenderer(content: ZStack(alignment: .topLeading) {
+                Image(nsImage: shot).resizable()
+                Canvas { g, s in
+                    LyricRing.draw(&g, size: s, lines: [LyricLine(time: 10, text: "Light me up in evening colours", end: 13.2, words: sung)],
+                                   time: 12.3, frame: ride, scale: sc, topInset: 38, palette: pal)
+                }
+                RideTitle(model: model, scale: sc).frame(maxWidth: .infinity, alignment: .top)
+                Color.black.frame(width: 190, height: 38).frame(maxWidth: .infinity, alignment: .top)
+            }.frame(width: full.width, height: full.height))
+            ir.scale = 1
+            try! NSBitmapImageRep(cgImage: ir.cgImage!).representation(using: .png, properties: [:])!
+                .write(to: dir.appendingPathComponent("ui_ride_notch_\(k).png"))
+        }
+        model.topInset = 0
         save(ZStack {
             Color(red: 0.03, green: 0.01, blue: 0.04)
             LogoMark().frame(width: 700, height: 700)
@@ -332,6 +351,19 @@ if args.count > 1, args[1] == "--bench" {
         draws.sort()
         print(String(format: "draw ms, %@: median %.1f  worst %.1f", kind.rawValue, draws[20], draws.last!))
     }
+    // The bud: how long one step of its opening takes, for the kind with the most petals in it.
+    var g = FlowerGenome.from(title: "Die For You")
+    g.forcedKind = .dahlia
+    b.show(genome: g, palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+    b.frame(dt: 1 / 60)
+    var steps: [Double] = []
+    for i in 0..<200 {
+        let t0 = CACurrentMediaTime()
+        _ = b.previewBud(Float(i) / 200)
+        steps.append((CACurrentMediaTime() - t0) * 1000)
+    }
+    steps.sort()
+    print(String(format: "bud step ms: median %.2f  worst %.2f", steps[100], steps.last!))
     exit(0)
 }
 // Riding: BloomPreview --ride outDir [title] → what dragon 0 sees, from the swoop in onwards.
@@ -562,6 +594,57 @@ if args.count > 2, args[1] == "--stem" {
                 let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
                 try! rep.representation(using: .png, properties: [:])!
                     .write(to: dir.appendingPathComponent("\(kind.rawValue)_\(s.0).png"))
+            }
+        }
+    }
+    exit(0)
+}
+// The bud beside the flower, opening: BloomPreview --bud outDir ["Title"] [kind…]
+// → <kind>_bud_0…4.png (close up) and <kind>_song_0…4.png (the whole flower), a quarter of the song apart;
+// <kind>_end_0…1.png: the window in the song's last seconds, before the fire and with it.
+if args.count > 2, args[1] == "--bud" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let title = args.count > 3 ? args[3] : "Die For You"
+    let kinds = args.count > 4 ? args[4...].compactMap(FlowerKind.init) : FlowerKind.allCases
+    let palettes: [[UInt32]] = [[0xC2185B, 0xF8BBD0, 0x4A148C], [0x2B59C3, 0x9DB4C0, 0x7B2CBF], [0xE63946, 0xF1FAEE, 0x1D3557]]
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    for (i, kind) in kinds.enumerated() {
+        autoreleasepool {
+            let b = BloomScene()
+            b.playsIntro = false
+            b.focus = SIMD3(0, 0.3, 0)
+            var g = FlowerGenome.from(title: title)
+            g.forcedKind = kind
+            b.show(genome: g, palette: palettes[i % palettes.count].map { RGB(hex: $0) })
+            for _ in 0..<(30 * 5) { b.frame(dt: 1 / 30) }
+            r.scene = b.scene
+            r.pointOfView = b.cameraNode
+            func save(_ name: String, _ size: CGSize, _ t: Double) {
+                let img = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
+                try! NSBitmapImageRep(data: img.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+                    .write(to: dir.appendingPathComponent("\(kind.rawValue)_\(name).png"))
+            }
+            let usual = b.cameraNode.camera?.fieldOfView
+            for q in 0...4 {
+                let (at, out) = b.previewBud(Float(q) / 4)
+                for (name, eye, look, view) in [("bud", at + out * 2.3 + SIMD3(0, 0.55, 0), at + SIMD3(0, 0.1, 0), CGFloat(24)),
+                                                ("song", simd_normalize(out) * 7.4 + SIMD3(0, 0.55, 0), SIMD3(0, 0.15, 0), 36)] {
+                    b.cameraNode.simdPosition = eye
+                    b.cameraNode.simdLook(at: look)
+                    b.cameraNode.camera?.fieldOfView = view
+                    save("\(name)_\(q)", CGSize(width: 800, height: 800), 5)
+                }
+            }
+            b.dragons.forEach { $0.isHidden = false }
+            b.cameraNode.camera?.fieldOfView = usual ?? 36
+            b.focus = SIMD3(1.2, 0.3, 0)
+            b.setSongClock(position: 193, playing: true, duration: 200)        // the fire starts 6.5 s before the end
+            for i in 0..<84 {
+                b.frame(dt: 1 / 30)
+                let t = 5 + Double(i) / 30
+                if i == 10 { save("end_0", CGSize(width: 1200, height: 750), t) } else if i == 83 { save("end_1", CGSize(width: 1200, height: 750), t) }
+                else { _ = r.snapshot(atTime: t, with: CGSize(width: 64, height: 40), antialiasingMode: .none) }
             }
         }
     }

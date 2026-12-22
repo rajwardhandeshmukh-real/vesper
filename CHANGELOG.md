@@ -2,6 +2,17 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
+## 1.3.0 — 2026-12-23
+
+As the flower lets go, the bud beside it opens.
+
+- **The bud opens through the song.** It loosens as the first petal falls and unfolds a little at a time. By
+  the time the last petal is on its way down and the dragons breathe fire, a small fresh flower of the same
+  kind is glowing beside the bare stem. Go back in the song and it closes again.
+- **Fixed: lyrics over the title while riding a dragon.** In full screen on a Mac with a notch, the title moves
+  down but the lyrics that circle the flower did not, so they ran into the artist's name. They now stay below
+  it in every window, even at their loudest and biggest.
+
 ## 1.2.0 — 2026-12-22
 
 Fuller stems, and a little more light on every beat.

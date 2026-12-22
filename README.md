@@ -14,7 +14,7 @@ dragons, beside the lyrics lighting up as they are sung, over a moving gradient 
 - **A flower for every song.** Its shape comes from the title, and every part of it, like the dragons,
   is made of the title's words in glowing rows with hollow gaps between them. It forms from rising
   particles when the app starts and spins slowly; its petals fall through the song and the last one
-  lands as the song ends.
+  lands as the song ends. The bud beside it opens as they fall, so a small fresh flower is left.
 - **Three dragons** circle the whole flower, never through it, and breathe fire as a song ends.
   Click one to ride along and see what it sees.
 - **Lyrics** line by line in a serif, each letter filling with light as it is sung, then drifting up and

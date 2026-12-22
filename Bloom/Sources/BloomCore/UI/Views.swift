@@ -13,9 +13,12 @@ public struct RootView: View {
         self.compact = compact
     }
 
+    /// How big everything over the scene is drawn in a window of this size.
+    static func scale(for size: CGSize) -> CGFloat { min(size.width / 1400, size.height / 860).clamped(0.4, 1.8) }
+
     public var body: some View {
         GeometryReader { geo in
-            let scale = min(geo.size.width / 1400, geo.size.height / 860).clamped(0.4, 1.8)
+            let scale = Self.scale(for: geo.size)
             // While "Vesper" is on the glass at launch, nothing else shows; then it all comes in.
             let playing = !model.title.isEmpty && !model.splash
             ZStack(alignment: .topLeading) {
@@ -41,7 +44,6 @@ public struct RootView: View {
                         .allowsHitTesting(false)
                     RideTitle(model: model, scale: scale)
                         .frame(maxWidth: .infinity, alignment: .top)
-                        .padding(.top, 30 * scale + model.topInset)
                         .transition(.opacity.combined(with: .offset(y: -12 * scale)))
                         .allowsHitTesting(false)
                 }
@@ -410,23 +412,33 @@ public struct NowPlayingBadge: View {
 
 // MARK: - Riding a dragon: the title at the top, the lyrics round the flower
 
-struct RideTitle: View {
+public struct RideTitle: View {
     @ObservedObject var model: NowPlayingModel
     let scale: CGFloat
-    var body: some View {
-        VStack(spacing: 6 * scale) {
+    public init(model: NowPlayingModel, scale: CGFloat) { self.model = model; self.scale = scale }
+    /// From the top of the screen (under a notch): the space above, the title's row, a gap, the artist's row.
+    private static let above = 30.0, titleRow = 36.0, gap = 6.0, artistRow = 13.0
+    /// How far down the title reaches: the lyrics that circle the flower stay below it.
+    static func bottom(scale: CGFloat, topInset: CGFloat) -> Double {
+        Double(topInset) + (above + titleRow + gap + artistRow) * Double(scale)
+    }
+    public var body: some View {
+        VStack(spacing: Self.gap * scale) {
             Text(model.title)
                 .font(.system(size: 30 * scale, weight: .regular, design: .serif).italic())
                 .foregroundStyle(.white.opacity(0.96))
                 .shadow(color: Palette2.rose.opacity(0.35), radius: 14 * scale)
+                .frame(height: Self.titleRow * scale)
             if !model.artist.isEmpty {
                 Text(model.artist.uppercased())
                     .font(.system(size: 10.5 * scale, weight: .semibold, design: .serif))
                     .tracking(2.6 * scale)
                     .foregroundStyle(Palette2.blush.opacity(0.7))
+                    .frame(height: Self.artistRow * scale)
             }
         }
         .lineLimit(1)
+        .padding(.top, Self.above * scale + model.topInset)
         .shadow(color: .black.opacity(0.6), radius: 12 * scale)
         .animation(.easeInOut(duration: 0.6), value: model.title)
     }
@@ -442,8 +454,9 @@ struct RideLyricsView: View {
             let lines = model.shownLyrics
             let palette = model.palette
             let pulse = Interlude.beatPulse(at: clock.song, beats: model.rhythm?.beats ?? [])
+            let topInset = model.topInset
             Canvas { g, size in
-                LyricRing.draw(&g, size: size, lines: lines, clock: clock, frame: frame, scale: scale,
+                LyricRing.draw(&g, size: size, lines: lines, clock: clock, frame: frame, scale: scale, topInset: topInset,
                                palette: palette, pulse: pulse)
             }
         }
@@ -572,22 +585,26 @@ public enum LyricRing {
     }
 
     public static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], time t: Double,
-                            frame f: BloomScene.RideFrame, scale: CGFloat,
+                            frame f: BloomScene.RideFrame, scale: CGFloat, topInset: CGFloat = 0,
                             palette: [RGB] = [], pulse: Double = 0) {
-        draw(&g, size: size, lines: lines, clock: LyricClock(t), frame: f, scale: scale, palette: palette, pulse: pulse)
+        draw(&g, size: size, lines: lines, clock: LyricClock(t), frame: f, scale: scale, topInset: topInset,
+             palette: palette, pulse: pulse)
     }
 
     static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], clock: LyricClock,
-                     frame f: BloomScene.RideFrame, scale: CGFloat, palette: [RGB], pulse: Double) {
+                     frame f: BloomScene.RideFrame, scale: CGFloat, topInset: CGFloat, palette: [RGB], pulse: Double) {
         let t = clock.song
         let show = LyricStage.smooth((Double(f.amount) - 0.55) / 0.45)
         guard show > 0.01, !lines.isEmpty else { return }
         let half = Double(size.height) / 2
         let c = CGPoint(x: Double(size.width) / 2 + Double(f.centre.x) * half, y: half - Double(f.centre.y) * half)
         let base = 29 * Double(scale), sc = Double(scale)
-        // Just outside the petals, but never off the screen or under the title.
+        // Just outside the petals, but never off the screen, nor up into the title: that sits lower under
+        // a notch, and the loudest words, held, stand well above the others.
+        let ceiling = RideTitle.bottom(scale: scale, topInset: topInset) + 12 * sc
+            + base * Voices.loudest * (1 + LyricLook.heldSwell)
         let rx = min(Double(f.reach.x) * half * 1.03 + 14 * sc, Double(size.width) / 2 - 34 * sc - base)
-        let up = min(max(Double(f.reach.y) * half * 1.05 + 18 * sc, rx * 0.5), Double(c.y) - 96 * sc - base * 1.1)
+        let up = min(max(Double(f.reach.y) * half * 1.05 + 18 * sc, rx * 0.5), Double(c.y) - ceiling)
         let down = min(max(Double(f.reach.z) * half + 24 * sc, rx * 0.5), Double(size.height) - Double(c.y) - 22 * sc - base * 1.1)
         guard rx > 40, up > 30, down > 30 else { return }
         let oval = Oval(c: c, rx: rx, up: up, down: down)
