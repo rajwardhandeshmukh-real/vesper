@@ -5,7 +5,7 @@ import CoreGraphics
 @testable import BloomCore
 
 /// How each letter of a line looks at each moment: lit by a wipe, swelled while held, raised in and
-/// broken into dust. Every line here is made up.
+/// drifting up into light as it goes. Every line here is made up.
 @Suite struct LyricLookTests {
     /// "Stay with me", "me" held for 2.2 s, then a quick "go".
     let line = Voices.prepare([LyricLine(time: 10, text: "Stay with me go", end: 13, words: [
@@ -73,62 +73,44 @@ import CoreGraphics
         #expect(a.appear == 10 - LyricStage.lead)
     }
 
-    @Test func saidLettersBreakIntoDustAndFade() {
+    @Test func saidLettersDriftUpAndFade() {
         let all = lit(line)
         for lt in [all.first!, all.last!] {
             var last = state(lt, exitAt - 0.1)
-            #expect(last.opacity == 1 && last.away == 0)
-            var t = exitAt - 0.1, faded = false
+            #expect(last.opacity == 1 && last.away == 0 && last.lift == 0)
+            var t = exitAt - 0.1
             while t < exitAt + spread + LyricStage.leave + 0.1 {
                 t += 1.0 / 60
                 let s = state(lt, t)
                 #expect(abs(s.opacity - last.opacity) <= 0.08)
-                #expect(s.dy == 0)                              // it no longer falls
-                #expect(s.away >= last.away)
-                if s.opacity < 0.05, s.away < 0.7 { faded = true }
+                #expect(s.dy == 0)
+                #expect(s.lift >= last.lift)                    // it only ever drifts up
                 last = s
             }
             #expect(state(lt, exitAt + spread + LyricStage.leave).opacity == 0)
-            #expect(last.away == 1)
-            // The letter itself is gone while its dust is still bright.
-            #expect(faded)
+            #expect(abs(last.lift - LyricLook.driftUp) < 1e-9)
         }
         // They go in the order they were sung.
         #expect(state(all.first!, exitAt + 0.3).opacity < state(all.last!, exitAt + 0.3).opacity)
     }
 
-    @Test func aGoingLetterKeepsItsSwell() {
-        // The ride ring scales its letters by `swell` and slides its lines out its own way: going, they
-        // must not shrink there. (The flat view shrinks them as they break into dust.)
+    @Test func theFlareComesEarlyAndGoes() {
+        #expect(LyricLook.flare(0) == 0)
+        let steps = stride(from: 0.0, through: 1, by: 0.01).map { ($0, LyricLook.flare($0)) }
+        let most = steps.max { $0.1 < $1.1 }!
+        #expect(most.1 >= 0.9 && most.0 < 0.45)
+        #expect(steps.filter { $0.0 >= 2.0 / 3 + 1e-9 }.allSatisfy { $0.1 < 1e-9 })
+        #expect(LyricLook.grow(0) == 1)
+        #expect(LyricLook.grow(1) >= 1.06 && LyricLook.grow(1) <= 1.1)
+    }
+
+    @Test func aGoingLetterKeepsItsSwellAndGlow() {
+        // The ride ring scales and lights its letters by `swell` and `glow`, and slides its lines out its
+        // own way: going, they must not change there. (The flat view drifts, grows and flares them.)
         let stay = lit(line)[0]
         for t in stride(from: exitAt, through: exitAt + spread + LyricStage.leave, by: 0.05) {
             #expect(state(stay, t).swell == 1)
-        }
-    }
-
-    @Test func theDustFloatsUpAndFades() {
-        let lt = lit(line)[0]
-        #expect(LyricLook.dust(lt, away: 0, width: 0.6).isEmpty)
-        let early = LyricLook.dust(lt, away: 0.3, width: 0.6), late = LyricLook.dust(lt, away: 0.8, width: 0.6)
-        #expect(early.count == 6 && late.count == 6)
-        let start = LyricLook.dust(lt, away: 0.001, width: 0.6)
-        for k in 0..<6 {
-            #expect(late[k].y < early[k].y)
-            #expect(start[k].y - late[k].y <= LyricLook.dustRiseMost + 1e-9)
-        }
-        #expect(LyricLook.dust(lt, away: 1, width: 0.6).allSatisfy { $0.opacity < 1e-9 })
-        #expect(LyricLook.dust(lt, away: 0.5, width: 0.6).contains { $0.opacity > 0.5 })
-    }
-
-    @Test func eachLetterHasItsOwnSteadyDust() {
-        let all = lit(line)
-        let a = LyricLook.dust(all[0], away: 0.5, width: 0.6), b = LyricLook.dust(all[1], away: 0.5, width: 0.6)
-        #expect(a != b)
-        #expect(a == LyricLook.dust(all[0], away: 0.5, width: 0.6))
-        // It starts inside the letter.
-        for sp in LyricLook.dust(all[2], away: 0.02, width: 0.6) {
-            #expect(sp.x >= -0.05 && sp.x <= 0.65)
-            #expect(sp.y >= 0.3 && sp.y <= 1.0)
+            #expect(state(stay, t).glow == LyricLook.state(stay, at: t, exitAt: .infinity, spread: spread, pulse: 0).glow)
         }
     }
 

@@ -568,7 +568,7 @@ public enum LyricRing {
 
         for st in LyricStage.stages(at: t, in: lines) {
             let alpha = st.enter * (1 - st.exit) * show
-            guard alpha > 0.003 else { continue }              // slid away (its letters turn to dust in the flat view)
+            guard alpha > 0.003 else { continue }              // slid away (its letters drift up in the flat view)
             let line = lines[st.index]
             let voices = LyricLook.letters(for: line)
             let main = lay(voices.main, size: base, italic: false, length: oval.length, in: g)
@@ -685,7 +685,7 @@ public struct LyricsView: View {
                 if !model.lyricsLoading {
                     InterludeDots(model: model, time: t, scale: scale)
                 }
-                // Each letter rises in, is lit and breaks into dust by itself (see `LyricLook`).
+                // Each letter rises in, is lit and drifts up into light by itself (see `LyricLook`).
                 let glow = LyricLook.colours(model.palette)
                 let pulse = Interlude.beatPulse(at: t, beats: model.rhythm?.beats ?? [])
                 ForEach(LyricStage.stages(at: t, in: lines), id: \.index) { st in
@@ -712,7 +712,7 @@ enum LyricStage {
     struct Stage { let index: Int; let enter: Double; let exit: Double; let enterAt: Double; let exitAt: Double }
     static let lead = 0.42          // a line starts rising in this long before it is sung
     static let fade = 0.5
-    /// How long one letter takes to go: to break into dust and the dust to fade.
+    /// How long one letter takes to go: to drift up and melt into light.
     static let leave = 0.9
 
     /// The letters of a line go one after another, in the order they are sung, over this long.
@@ -727,7 +727,7 @@ enum LyricStage {
         return max(min(saidEnd(l) + 0.55, next - lead - 0.15), l.time + 0.3)
     }
 
-    /// When the last letter of line `j` has broken into dust and its dust has faded.
+    /// When the last letter of line `j` has drifted up and faded.
     static func gone(_ lines: [LyricLine], _ j: Int) -> Double {
         exitAt(lines, j) + leaveSpread(lines[j]) + leave
     }
@@ -827,7 +827,7 @@ struct LyricLineView: View {
 
 /// Draws each letter as `LyricLook` says: dim until it is sung, then filled with light from the left
 /// as it is sung, glowing in the album's colour while its word sounds (a little more on the beat),
-/// swelling on a held note, rising in and breaking into dust.
+/// swelling on a held note, rising in and drifting up into light.
 struct SungTextRenderer: TextRenderer {
     var time: Double
     var exitAt: Double
@@ -845,11 +845,11 @@ struct SungTextRenderer: TextRenderer {
     /// The letters' matte paper grain.
     static let grain = GraphicsContext.Shading.tiledImage(Image(nsImage: Grain.image), scale: 0.5)
 
-    /// Room round the text for the shadow, the glow, letters rising in and their dust floating up.
+    /// Room round the text for the shadow, the glow, letters rising in and drifting up as they go.
     var displayPadding: EdgeInsets {
         let p = 40 * scale
-        let dust = (LyricLook.dustRiseMost + 0.3) * Voices.loudest * size     // over the loudest word
-        return EdgeInsets(top: p + dust, leading: p, bottom: p + LyricLook.rise * scale, trailing: p)
+        let drift = (LyricLook.driftUp + 0.5) * Voices.loudest * size       // over the loudest word
+        return EdgeInsets(top: p + drift, leading: p, bottom: p + LyricLook.rise * scale, trailing: p)
     }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
@@ -858,7 +858,6 @@ struct SungTextRenderer: TextRenderer {
         shade.addFilter(.shadow(color: .black.opacity(0.55), radius: 16 * scale, options: .shadowOnly))
         shade.drawLayer { l in letters(layout, in: l, pass: .letters) }
         letters(layout, in: ctx, pass: .glow)
-        dust(layout, in: ctx)
         // The letters, then the grain laid over exactly them.
         let area = layout.reduce(CGRect.null) { $0.union($1.typographicBounds.rect) }
         guard !area.isNull else { return }
@@ -869,46 +868,6 @@ struct SungTextRenderer: TextRenderer {
             l.fill(Path(CGRect(x: area.minX - pad.leading, y: area.minY - pad.top,
                                width: area.width + pad.leading + pad.trailing,
                                height: area.height + pad.top + pad.bottom)), with: Self.grain)
-        }
-    }
-
-    /// The dust of every letter going (`LyricLook.dust`): each speck a bright heart of the glow colour
-    /// in a soft halo of it. Two layers for the whole line, however many specks: never a filter a speck.
-    private func dust(_ layout: Text.Layout, in ctx: GraphicsContext) {
-        guard time > exitAt, time < exitAt + spread + LyricStage.leave else { return }
-        let sc = Double(scale)
-        var specks: [(at: CGPoint, r: Double, opacity: Double)] = []
-        for line in layout {
-            for run in line {
-                guard let lt = run[LetterTime.self] else { continue }
-                let st = LyricLook.state(lt, at: time, exitAt: exitAt, spread: spread, pulse: pulse)
-                guard st.away > 0, st.away < 1 else { continue }
-                let b = run.typographicBounds.rect
-                let em = Double(b.height) / 1.25
-                let x0 = Double(b.minX) + st.spread * em, y0 = Double(b.minY) + st.dy * sc
-                for sp in LyricLook.dust(lt, away: st.away, width: Double(b.width) / em) where sp.opacity > 0.01 {
-                    specks.append((CGPoint(x: x0 + sp.x * em, y: y0 + sp.y * em), sp.radius * em, sp.opacity))
-                }
-            }
-        }
-        guard !specks.isEmpty else { return }
-        func disc(_ p: CGPoint, _ r: Double) -> Path { Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
-        var halo = ctx
-        halo.addFilter(.blur(radius: 0.05 * size))
-        halo.drawLayer { l in
-            for s in specks {
-                var d = l
-                d.opacity = 0.6 * s.opacity
-                d.fill(disc(s.at, 2.6 * s.r), with: .color(glow))
-            }
-        }
-        let heart = glow.mix(with: .white, by: 0.55)
-        ctx.drawLayer { l in
-            for s in specks {
-                var d = l
-                d.opacity = s.opacity
-                d.fill(disc(s.at, s.r), with: .color(heart))
-            }
         }
     }
 
@@ -924,10 +883,9 @@ struct SungTextRenderer: TextRenderer {
                 var c = ctx
                 c.opacity = st.opacity
                 if st.blur > 0.05 { c.addFilter(.blur(radius: st.blur * sc)) }
-                // Move and swell the letter about its middle; going, it shrinks as it breaks into dust.
+                // Move and swell the letter about its middle.
                 c.translateBy(x: b.midX + st.spread * em, y: b.midY + st.dy * sc)
-                let size = st.swell * (1 - LyricLook.dustShrink * st.away)
-                c.scaleBy(x: size, y: size)
+                c.scaleBy(x: st.swell, y: st.swell)
                 c.translateBy(x: -b.midX, y: -b.midY)
                 if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
                 if st.fill < 1, pass == .letters {

@@ -47,18 +47,10 @@ struct LetterState: Equatable {
     var opacity: Double
     /// In points at scale 1.
     var blur: Double
-    /// How far it has broken into dust as its line goes: 0 whole, 1 gone.
+    /// How far it has gone as its line goes: 0 not yet, 1 gone.
     var away: Double
-}
-
-/// One speck of the glowing dust a letter breaks into as its line goes.
-struct Speck: Equatable {
-    /// Where it is, in ems from the top left of the letter's box (x across, y down).
-    var x: Double
-    var y: Double
-    /// Its radius in ems, and how bright it is, 0 … 1.
-    var radius: Double
-    var opacity: Double
+    /// How far it has drifted up as it goes, in ems.
+    var lift: Double
 }
 
 /// How the lyrics look as they are sung. Everything is a function of the song's position, so it is
@@ -68,11 +60,9 @@ enum LyricLook {
     static let dim = 0.22
     /// Rising in: how far below it starts, how long it takes, how blurred it starts.
     static let rise = 14.0, riseTime = 0.45, riseBlur = 4.0
-    /// Going (over `LyricStage.leave`): the letter shrinks this much in the flat view and softens this
-    /// much (points at scale 1) as it breaks into dust, gone a little after halfway.
-    static let dustShrink = 0.18, dustBlur = 2.0, dustFade = 1.7
-    /// The dust: specks a letter, how far they rise and drift (in ems), and how big they are.
-    static let specks = 6, dustRiseLeast = 0.6, dustRiseMost = 1.3, dustDrift = 0.35, speckSize = 0.045
+    /// Going (over `LyricStage.leave`): the letter drifts up this far (ems) and softens this much (points
+    /// at scale 1) as it melts into light. In the flat view it also grows and flares (`grow`, `flare`).
+    static let driftUp = 0.6, driftBlur = 7.0
     /// A held note swells this much; a quick word snaps this much over `quickTime`.
     static let heldSwell = 0.05, quickSwell = 0.04, quickTime = 0.22
     /// While a note is held its letters spread: this much a letter, and no more than `spreadMost` at
@@ -159,35 +149,26 @@ enum LyricLook {
         let step = min(spreadStep, spreadMost / max(half, 1))
         let spread = (Double(lt.index) - half) * step * hold
 
-        // Going, it stays where it is and softens and fades as it breaks into dust (`dust`); the flat
-        // view also shrinks it (`dustShrink`), the ride ring slides its lines out its own way.
+        // Going, it keeps moving the way it came in: up, softening and fading as it melts into light.
+        // The flat view also grows it and flares its glow (`grow`, `flare`); the ride ring slides its
+        // lines out its own way, so `swell` and `glow` are left as they are.
         return LetterState(
             fill: fill, glow: glow, swell: swell, spread: spread,
             dy: (1 - inAmount) * rise,
-            opacity: inAmount * (1 - s(away * dustFade)),
-            blur: (1 - inAmount) * riseBlur + away * dustBlur,
-            away: away)
+            opacity: inAmount * (1 - away),
+            blur: (1 - inAmount) * riseBlur + away * driftBlur,
+            away: away,
+            lift: driftUp * away)
     }
 
-    /// The dust letter `lt` has broken into, `away` of the way through going (see `LetterState.away`):
-    /// a few specks from inside the letter, each floating up and a little aside its own way, slowing,
-    /// and fading in and out. `width` is the letter's box, in ems. Steady: the same at the same moment.
-    static func dust(_ lt: LetterTime, away: Double, width: Double) -> [Speck] {
-        guard away > 0 else { return [] }
-        return (0..<specks).map { k in
-            let seed = lt.order * 16 + k
-            let delay = 0.25 * hash(seed, 7)
-            let u = min(max((away - delay) / (1 - delay), 0), 1)
-            let go = 1 - (1 - u) * (1 - u)                     // quick at first, then drifting
-            let up = dustRiseLeast + (dustRiseMost - dustRiseLeast) * hash(seed, 10)
-            return Speck(
-                x: width * hash(seed, 8) + (hash(seed, 9) - 0.5) * 2 * dustDrift * go,
-                y: 0.35 + 0.55 * hash(seed, 11) - up * go,
-                // Mostly fine and faint, a few bigger and brighter: dust of light, not confetti.
-                radius: speckSize * (0.5 + hash(seed, 12) * hash(seed, 12) * 1.1) * (1 - 0.35 * u),
-                opacity: sin(.pi * u) * (0.5 + 0.5 * hash(seed, 13)))
-        }
+    /// A going letter's glow flaring in the album colour, `away` of the way through going: nearly full
+    /// early on, gone by two thirds of the way.
+    static func flare(_ away: Double) -> Double {
+        0.95 * sin(.pi * min(max(away, 0) * 1.5, 1))
     }
+
+    /// How much bigger a going letter grows as it melts into light.
+    static func grow(_ away: Double) -> Double { 1 + 0.08 * min(max(away, 0), 1) }
 
     /// A steady random number in 0 ..< 1 for letter `k`.
     static func hash(_ k: Int, _ salt: Double) -> Double {
