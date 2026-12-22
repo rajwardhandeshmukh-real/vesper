@@ -30,6 +30,8 @@ public final class NowPlayingModel: ObservableObject {
     public let scene = BloomScene()
     /// Flying with a dragon: the lyrics circle the flower and the title moves to the top.
     @Published public private(set) var riding = false
+    /// Zoomed in, or riding: the button that brings the normal view back is showing.
+    @Published public private(set) var zoomed = false
     public private(set) var songID = ""
     /// When the song's beats fall (from its tempo and its synced lyrics); nil until worked out.
     public private(set) var rhythm: Rhythm?
@@ -39,6 +41,10 @@ public final class NowPlayingModel: ObservableObject {
     private var genome = FlowerGenome.from(title: "Vesper")
 
     public init() {
+        scene.onZoomChange = { [weak self] z in
+            guard let self, self.zoomed != z else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { self.zoomed = z }
+        }
         scene.onRideChange = { [weak self] r in
             guard let self, self.riding != r else { return }
             withAnimation(.easeInOut(duration: 0.9)) { self.riding = r }

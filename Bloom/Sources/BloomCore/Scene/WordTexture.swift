@@ -132,9 +132,11 @@ enum WordTexture {
     public static let revealAll: Float = 1000
 
     /// `solid`: a closed shape (a tube, a skull) — only its outside is drawn, so the letters on its far
-    /// side never show through the gaps backwards.
+    /// side never show through the gaps backwards. `rim`: how much more its edges glow, where it turns away
+    /// from the viewer, so that its outline is drawn in light; below 0, how much less (a petal seen edge on is
+    /// all squashed words, which would draw a bright streak across the others).
     public static func glowMaterial(_ image: CGImage, gain: Float = 3.4, hot: Float = 1.6,
-                                    tint: SIMD3<Float> = SIMD3(1, 1, 1), solid: Bool = false) -> SCNMaterial {
+                                    tint: SIMD3<Float> = SIMD3(1, 1, 1), solid: Bool = false, rim: Float = 0) -> SCNMaterial {
         let m = SCNMaterial()
         m.lightingModel = .constant
         for p in [m.diffuse, m.emission] {
@@ -157,11 +159,17 @@ enum WordTexture {
         m.setValue(NSNumber(value: Float(-100)), forKey: "waveY")
         m.setValue(NSNumber(value: Float(1)), forKey: "fade")
         m.setValue(NSNumber(value: Float(0)), forKey: "tube")
+        m.setValue(NSNumber(value: rim), forKey: "rim")
+        m.setValue(NSNumber(value: Float(0)), forKey: "midZ")
+        m.setValue(NSNumber(value: Float(0)), forKey: "deep")
         // diffuse = texture × vertex colour; emission = the raw texture. Dividing recovers the colour.
         // pulse: extra glow on the beat (0 … 1).
         // wave/waveY: a band of light at world height waveY, sweeping up the scene after each beat.
         // fade: 1 drawn fully … 0 gone (node opacity has no effect on these, so fading goes through here).
         // tube: 1 lights a tube from the viewer's upper left, so it looks round whichever way it is turned.
+        // rim: extra glow where the surface turns edge on (below 0: less).
+        // midZ/deep: how far in front of the viewer the middle of the shape is, and how far it reaches from
+        //         there; what is nearer is brighter and what is behind dimmer (deep 0: all the same).
         // reveal: world height below which the surface is drawn. Each word tile appears on its own,
         //         a little after the front passes it, with a bright flash (the launch animation).
         m.shaderModifiers = [.fragment: """
@@ -175,6 +183,9 @@ enum WordTexture {
         float waveY;
         float fade;
         float tube;
+        float rim;
+        float midZ;
+        float deep;
         #pragma body
         float4 d = _surface.diffuse;
         float a = d.a;
@@ -190,13 +201,23 @@ enum WordTexture {
         }
         float lum = max(_surface.emission.r, 0.0005);
         float3 tint = d.rgb / lum * tintMul;
-        float burn = smoothstep(0.93, 1.0, lum / max(a, 0.001)) * smoothstep(0.45, 0.85, a);  // letter cores only
+        float ink = _surface.emission.a;                     // the letter itself, however faded the mesh is there
+        float burn = smoothstep(0.93, 1.0, lum / max(ink, 0.001)) * smoothstep(0.45, 0.85, a);  // letter cores only
         float dy = (wp.y - waveY) / 0.3;                     // squared by hand: Metal leaves a negative number to a power undefined
         float band = wave * exp(-dy * dy);
         float g = gain * (1.0 + pulse + band * 1.4);
         if (tube > 0.0) {
             float key = max(dot(normalize(_surface.normal), float3(-0.6, 0.45, 0.66)), 0.0);
             g *= mix(1.0, 0.5 + 1.1 * key * key, tube);
+        }
+        if (rim != 0.0) {
+            float turned = 1.0 - min(abs(dot(normalize(_surface.normal), normalize(_surface.view))), 1.0);
+            turned *= turned;
+            g *= 1.0 + rim * (rim > 0.0 ? turned : turned * turned);
+        }
+        if (deep > 0.0) {
+            float near = clamp((_surface.position.z - midZ) / deep, -1.0, 1.0);
+            g *= 1.0 + (near > 0.0 ? 0.35 : 0.95) * near;
         }
         float3 col = tint * lum * g + mix(tint, float3(1.0), 0.6) * burn * hot * (1.0 + 1.6 * pulse + band) * a;
         col += mix(tint, float3(1.0), 0.45) * lum * (0.55 * pulse + 0.8 * band);   // the beat lifts the words towards white
@@ -206,7 +227,8 @@ enum WordTexture {
         return m
     }
 
-    /// A small solid part that glows in one colour (eyes, teeth, claws), brighter by `pulse`.
+    /// A small solid part that glows in one colour (eyes, teeth, claws), or in the mesh's own times `tint`;
+    /// brighter by `pulse`.
     public static func glowSolid(_ tint: SIMD3<Float>, gain: Float) -> SCNMaterial {
         let m = SCNMaterial()
         m.lightingModel = .constant
@@ -224,13 +246,13 @@ enum WordTexture {
         float fade;
         #pragma body
         if (fade < 0.02) { discard_fragment(); }
-        _output.color = float4(tintMul * gain * (1.0 + pulse) * fade, fade);
+        _output.color = float4(_surface.diffuse.rgb * tintMul * gain * (1.0 + pulse) * fade, fade);
         """]
         return m
     }
 
     /// The uniforms the glow shaders read.
-    static let uniformKeys = ["gain", "hot", "tintMul", "pulse", "reveal", "wave", "waveY", "fade", "tube"]
+    static let uniformKeys = ["gain", "hot", "tintMul", "pulse", "reveal", "wave", "waveY", "fade", "tube", "rim", "midZ", "deep"]
 
     /// A copy that can be faded or lit on its own (it shares the texture, so it costs next to nothing).
     static func independent(_ m: SCNMaterial) -> SCNMaterial {

@@ -129,6 +129,10 @@ if args.count > 2, args[1] == "--ui" {
     r.scene = b.scene
     r.pointOfView = b.cameraNode
     let normal = r.snapshot(atTime: 7, with: size, antialiasingMode: .multisampling4X)
+    b.zoom(by: 2.4, at: SIMD2(0.35, 0.3), aspect: Float(size.width / size.height))
+    for _ in 0..<120 { b.frame(dt: 1 / 60) }
+    let close = r.snapshot(atTime: 9, with: size, antialiasingMode: .multisampling4X)
+    b.resetView()
     b.ride(dragon: 0)
     for _ in 0..<240 { b.frame(dt: 1 / 60) }
     let riding = r.snapshot(atTime: 11, with: size, antialiasingMode: .multisampling4X)
@@ -178,7 +182,17 @@ if args.count > 2, args[1] == "--ui" {
             RideTitle(model: model, scale: 1).frame(maxWidth: .infinity, alignment: .top)
             TransportBar(model: model, scale: 0.92).padding(.trailing, 34).padding(.bottom, 30)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            RecenterButton(palette: pal, scale: 1) {}.padding(.trailing, 34).padding(.bottom, 94)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }, "ui_riding.png")
+        save(ZStack(alignment: .topLeading) {
+            Image(nsImage: close).resizable()
+            NowPlayingBadge(model: model, scale: 1, maxText: size.width / 2 - 200 - 202)
+                .padding(.top, 34).padding(.leading, 70)
+            TransportBar(model: model, scale: 1).padding(.top, 28).frame(maxWidth: .infinity, alignment: .top)
+            RecenterButton(palette: pal, scale: 1) {}.padding(.trailing, 34).padding(.bottom, 30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        }, "ui_zoomed.png")
         // The whole ride as in full screen on a Mac with a notch (black here), the words round the flower
         // at three moments and the loudest they get.
         let full = CGSize(width: 1470, height: 956), sc = full.height / 860 < full.width / 1400 ? full.height / 860 : full.width / 1400

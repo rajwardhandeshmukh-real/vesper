@@ -137,6 +137,8 @@ public final class BloomScene {
         cam.bloomIntensity = Self.bloomBase           // every word glows
         cam.bloomThreshold = 0.5
         cam.bloomBlurRadius = 8
+        cam.bloomIterationCount = 3                   // a tight glow, then wider and softer ones round it
+        cam.bloomIterationSpread = 0.5
         cam.vignettingIntensity = 0.35
         cam.vignettingPower = 0.8
         cam.wantsExposureAdaptation = false
@@ -496,7 +498,7 @@ public final class BloomScene {
         for (i, d) in dragons.enumerated() {
             d.setAngle(turn + Float(i) * 2 * .pi / 3)
             let delay = 2.3 + 0.7 * Float(i), dur: Float = 3.2
-            let arrive = d.orbitPoint(after: delay + dur, time: time)
+            let arrive = d.orbitPoint(after: delay + dur)
             let rel = arrive.x - holder.simdPosition.x
             let out = simd_normalize(SIMD3(rel, 0, arrive.z - holder.simdPosition.z) + SIMD3(0, 0, 1e-4))
             var from: SIMD3<Float>
@@ -518,7 +520,7 @@ public final class BloomScene {
     // MARK: Music
 
     /// How brightly everything glows: the camera's bloom, and how much more on the beat.
-    static let bloomBase: CGFloat = 1.3, bloomBeat: CGFloat = 1.1
+    static let bloomBase: CGFloat = 1.6, bloomBeat: CGFloat = 0.9
     /// How much brighter the words themselves get on a beat, and how much of that even the softest beat has.
     static let beatGain: Float = 1.35, softestBeat: Float = 0.42
     /// How hard a beat of this strength (0…1) lights everything up.
@@ -639,6 +641,7 @@ public final class BloomScene {
             waveStrength = 0.6 + 0.4 * st
             lastBar = time
             ripple = 0.55 + 0.45 * st
+            dragons.forEach { $0.sendLight(0.5 + 0.7 * st) }
         }
     }
 
@@ -651,6 +654,7 @@ public final class BloomScene {
         waveStrength = 1.3
         lastBar = time
         ripple = 1.4
+        dragons.forEach { $0.sendLight(1.6) }
         guard intro == nil else { return }
         surgeGoal = 1
     }
@@ -858,7 +862,7 @@ public final class BloomScene {
         pulse += (kick - pulse) * min(dt * glowRise, 1)
         kick -= kick * min(dt * Self.kickFade, 1)
         let glow = pulse * Self.beatGain
-        flow += dt * (0.12 + 0.7 * pulse)
+        flow = (flow + dt * (0.12 + 0.7 * pulse)).truncatingRemainder(dividingBy: 200 * .pi)   // where every swirl repeats
         applyBackdrop(beat: pulse)
         cameraNode.camera?.bloomIntensity = Self.bloomBase + Self.bloomBeat * CGFloat(pulse)
         // The band of light: from below the screen up past the top of the flower in 0.75 s.
@@ -872,8 +876,8 @@ public final class BloomScene {
 
         // The flower turns slowly and steadily; nothing jumps.
         spinRate = min(spinRate + dt / 2.5, 1)
-        spin += dt * 0.06 * spinRate
-        yaw += dt * 0.11
+        spin = (spin + dt * 0.06 * spinRate).truncatingRemainder(dividingBy: 2 * .pi)
+        yaw = (yaw + dt * 0.11).truncatingRemainder(dividingBy: 2 * .pi)
         grow = min(grow + dt / 2.6, 1)
         let g = Self.easeOutCubic(grow)
         if let f = flower {
@@ -915,8 +919,10 @@ public final class BloomScene {
         for d in dragons { d.setGlow(pulse: glow, wave: wave, waveY: waveY) }
         followMouths()
         moveCamera(dt)
+        flower?.setDepth(view: cameraNode.simdWorldTransform.inverse)
         let zoomed = distTarget < 0.999 || rider != nil
-        lock.lock(); zoomedShown = zoomed; lock.unlock()
+        lock.lock(); let changed = zoomed != zoomedShown; zoomedShown = zoomed; lock.unlock()
+        if changed { DispatchQueue.main.async { [weak self] in self?.onZoomChange?(zoomed) } }
     }
 
     // MARK: Looking closer (pinch, scroll, drag; double-click to go back)
@@ -958,6 +964,8 @@ public final class BloomScene {
     public var isZoomed: Bool { lock.lock(); defer { lock.unlock() }; return zoomedShown }
     /// Whether the view is zoomed in or riding, as of the last frame (read from any thread).
     private var zoomedShown = false
+    /// Told (on the main thread) when the view leaves the normal one, and when it is on its way back.
+    public var onZoomChange: ((Bool) -> Void)?
 
     // MARK: Tapping: the flower opens the playback controls; a dragon lets you ride with it
 

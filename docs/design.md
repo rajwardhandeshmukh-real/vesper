@@ -111,7 +111,15 @@ when chosen in System Settings.
   letters exist: no tiles, cards or panels behind them, so everything between and inside the letters is
   empty and the words float in the scene. Words glow (soft halo + camera bloom), some burn white, rims
   are brighter. Closed shapes (stem, dragon bodies, skulls) draw only their outside, so letters on the
-  far side never show through backwards.
+  far side never show through backwards. Fine veins run out to the rim, and in an open bloom light wells up from the heart;
+  the petals nearest the viewer stand out from the ones behind. Down a petal's sides, where the rows run
+  together, and on petals seen edge on, the words fade instead of being squashed into bright streaks.
+  Petal colours are lifted until they glow (blues most). A crowded bloom (a ranunculus is eleven petals
+  deep, a rose three, a lily hardly any) gives less light per petal, most of all from its inner petals, and
+  lifts half as much on the beat, while its rims shine brighter: lit all alike, petals behind petals add up to
+  one solid patch and the words drown. A test holds every flower, in pink, green, blue and amber albums, to
+  the light it gave in 1.2.0: clearly brighter at rest, as bright or brighter on a full beat, and never
+  more than a fifth of it plain white (only the most packed blooms on pale or blue albums come near that).
 - **Petals over the song:** the petals leave one at a time, evenly through the song (from a little after
   it starts), timed from Music's position and the song's length, so the last one has fallen and faded
   just as the song ends. Each drifts down at the pace that carries it from the bloom to below the flower
@@ -159,17 +167,25 @@ when chosen in System Settings.
   them goofy). The head has a squared skull, heavy angry brow ridges over narrow burning slit-pupil eyes,
   flaring cheekbones with a frill of spikes, smouldering nostrils, long swept-back gnarled horns, curved
   ivory fangs (long canines) and a mouth that glows like embers inside; the jaw is always slightly open
-  in a snarl. A mane of quills runs down the neck and a row of raked spikes along the spine. The body is
-  dark along the back, emerald on the sides, with banded gold belly plates. Heavy fore and hind legs end
-  in hooked ivory talons; the tail ends in a barbed blade. They spiral round the whole flower, rising past
+  in a snarl. A mane of quills runs down the neck, and a crest of raked blades along the spine, tallest
+  over the shoulders, ember at the root and burning gold along the edge. The body is emerald with big
+  overlapping scales, deeper along the back, and banded gold belly plates that burn like a furnace at the
+  throat; its outline catches light. Heavy fore and hind legs paddle slowly and end in hooked talons; the
+  tail ends in two crossed barbed blades, so it shows from every side. On the first beat of each bar a
+  light runs down the body from head to tail. They spiral round the whole flower, rising past
   the bloom and falling past the leaves. The orbit radius at each height comes from measuring the flower
   itself, so no part of a dragon passes through any flower (a test checks this for several species).
   Motion is smooth by construction: that orbit radius is widened then blurred (never below what the
   flower needs) and read as a smooth curve, so turns are gentle arcs; on the burst the dragons' speed and
   reach swell and settle on a spring instead of jumping; the body's ripple advances frame by frame; the
-  lunges towards the flower ease in and out over 1.5 s. A test flies them through beats and bursts and
-  checks there are no jerks or snaps.
-- **Beat glow:** everything glows a little more than before (camera bloom 1.3, swelling to 2.4 on the
+  lunges towards the flower ease in and out over 1.5 s. Skin, blades and legs all take their bearings
+  from one set of directions carried down the spine from the head (`Spine`); each part looking up at the
+  sky for itself made it twitch by up to 2.4° wherever the body climbed steeply. The words are fixed to
+  the skin and keep their size down to the tail (`DragonSkin`: fewer rows where it is thinner), instead of
+  sliding along it and shrinking to a flicker. The scene moves on by whole screen refreshes
+  (`FrameClock`), so an uneven or late frame never shows as a judder. Tests fly them through beats and
+  bursts and check that nothing jerks, snaps, twitches or slides.
+- **Beat glow:** everything glows (camera bloom 1.6 in three widths, a tight halo inside softer ones, swelling to 2.5 on the
   beat; the words themselves up to 2.35 times as bright). Even the softest beat gets 42% of that, so each
   one can be seen. The stem and leaves take 72% of the lift: green looks far brighter than pink, and their
   words would drown. On every beat the words brighten and lift towards white, the
@@ -182,7 +198,9 @@ when chosen in System Settings.
   and a burst.
 - **Zoom:** pinch or the mouse wheel zooms in at the pointer (down to about an eighth of the normal
   distance); drag or two-finger scroll moves around while zoomed; double-click (or a two-finger
-  double-tap, or ⌘0) glides back. Zooming in on a dragon keeps it in view as it flies. Only the 3D scene
+  double-tap, ⌘0, or the Recenter button) glides back. That button is a slim glyph and one word at the
+  bottom right, there only while the view is zoomed in or riding a dragon (then just above the controls),
+  never in the screen saver. Zooming in on a dragon keeps it in view as it flies. Only the 3D scene
   moves: the lyrics, logo and song badge stay where they are and let the mouse through.
 - **Playback controls:** always on screen at the top centre, and in the bottom right corner while riding
   a dragon (the title has the top then). Shuffle, back, play/pause, forward, repeat: slender rounded

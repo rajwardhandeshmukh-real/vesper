@@ -136,6 +136,46 @@ import simd
         }
     }
 
+    /// Not one claw, blade, horn or tail fin of a dragon touches the flower or the small one beside it, wide
+    /// open, wherever they fly, through beats and a burst.
+    @Test(arguments: FlowerKind.allCases) func noPartOfADragonTouchesIt(_ kind: FlowerKind) {
+        let b = Self.scene("Keep Clear", kind: kind), f = b.flower!
+        f.bud.shape(1)
+        // The hard parts keep their shape, so they are read once. (The skin is made anew every frame, but the
+        // blades and legs on it stand out further than it does.)
+        struct Part { let node: SCNNode, points: [SIMD3<Float>] }
+        var parts: [Part] = []
+        for d in b.dragons {
+            d.enumerateHierarchy { n, _ in
+                guard let g = n.geometry, !(g is SCNSphere) else { return }
+                let v = StemTests.floats(g, .vertex, 3)
+                parts.append(Part(node: n, points: stride(from: 0, to: v.count, by: 4).map { SIMD3(v[$0][0], v[$0][1], v[$0][2]) }))
+            }
+        }
+        #expect(parts.count > 60)
+        var nearest: Float = 9, at = ""
+        for i in 0..<(30 * 40) {
+            if i % 15 == 0 { b.beat(strength: 1) }
+            if i == 30 * 20 { b.drop() }
+            autoreleasepool { b.frame(dt: 1 / 30) }
+            guard i % 12 == 0 else { continue }
+            let home = f.simdWorldTransform.inverse, size = simd_length(f.simdWorldTransform.columns.0)
+            for part in parts {
+                let t = home * part.node.simdWorldTransform
+                for p in part.points {
+                    let q = t * SIMD4(p, 1)
+                    guard q.y > FlowerNode.Profile.minY, q.y < FlowerNode.Profile.maxY else { continue }
+                    let widest = f.profile.at(q.y)
+                    guard widest > 0 else { continue }
+                    let gap = (simd_length(SIMD2(q.x, q.z)) - widest) * size
+                    if gap < nearest { nearest = gap; at = "at height \(q.y), second \(i / 30)" }
+                }
+            }
+        }
+        #expect(f.bud.open == 1)
+        #expect(nearest > 0.15, "\(nearest): \(at)")
+    }
+
     /// Shut until the first petal falls, then never closing, and wide open while the last one is still falling.
     @Test func itOpensAsThePetalsFall() {
         let b = Self.scene("Petal By Petal"), length = 70.0, f = b.flower!

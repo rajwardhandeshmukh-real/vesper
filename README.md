@@ -24,8 +24,8 @@ dragons, beside the lyrics lighting up as they are sung, over a moving gradient 
 - **The album's two main colours** make a vivid moving gradient that pulses on the beat. The beat is
   worked out without recording any sound: the tempo comes from Apple's public 30-second preview clip
   and is lined up with the synced lyrics.
-- **Controls** for Music are always on screen; pinch or scroll to zoom anywhere; full screen hides
-  the pointer and menu bar after 5 seconds. While a song plays, the Mac does not sleep or lock.
+- **Controls** for Music are always on screen; pinch or scroll to zoom anywhere, and a Recenter
+  button brings you back; full screen hides the pointer and menu bar after 5 seconds. While a song plays, the Mac does not sleep or lock.
 
 | Launch | Two singers | Quiet part of a song | Riding a dragon |
 |---|---|---|---|

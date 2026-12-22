@@ -41,6 +41,8 @@ final class LittleBloom: SCNNode {
     private let b: StemPlan.Bud
     private var petals: [Petal] = []
     var petalCount: Int { petals.count }
+    /// How crowded the open flower is, and how brightly its words shine (as `FlowerNode` has it).
+    private var crowd: Float = 0, gain: Float = 5
     private var heart = MeshBuilder()          // the small flower's centre
     private let green: SIMD3<Float>, blush: SIMD3<Float>
     private let seed: UInt64
@@ -105,7 +107,9 @@ final class LittleBloom: SCNNode {
         // How many of them make the outside of the bud: more where they are slender.
         let shell = spiral ? (all[0].spread < 0.6 ? 8 : 3) : max(chosen.filter { $0.depth == 0 }.count, 3)
         let turn = rng.range(0, 2 * .pi)
-        let outer = colors.band.simd, inner = colors.inner.simd, white = SIMD3<Float>(1, 0.96, 0.98)
+        crowd = FlowerNode.crowd(chosen)
+        let rims = FlowerNode.rims(chosen)
+        gain = FlowerNode.gain(chosen, flower.kind) * (1 - 0.22 * crowd)      // its petals are closer together
         var mesh = MeshBuilder()
         for (i, big) in chosen.enumerated() {
             let order = Float(i) / Float(max(chosen.count - 1, 1))
@@ -124,12 +128,13 @@ final class LittleBloom: SCNNode {
             petals.append(Petal(spec: s, shut: shut, shutAngles: side.angles, order: order, shell: i < shell,
                                 u: rng.range(0, 1), line: Float(Int(rng.range(0, 40)))))
             // Coloured as the big petals are.
-            let vary = rng.range(0.88, 1.12), base = mixc(outer, inner, pow(s.depth, 0.8)), spot = rng.range(0, 100)
-            mesh.surface(rows: Self.rows, cols: Self.cols, twoSided: false, thickness: 0, position: { u, v in SIMD3(v, u, 0) }, color: { u, a in
-                var c = base * (0.42 + 0.58 * smoothstep(0, 0.7, u)) * (1 - 0.3 * s.depth) * vary
-                c = mixc(c, mixc(base, white, 0.6) * 1.35, smoothstep(0.84, 1, u) * 0.85)
-                if s.spots > 0, u < 0.62, u > 0.12, hash2(floor(u * 12), floor(a * 6), spot) > 0.84 { c *= 0.3 }
-                return lin(c)
+            let color = FlowerNode.paint(s, colors, crowd: crowd, rims: rims, shade: rng.range(0.88, 1.12), seed: rng.range(0, 100), small: true)
+            let whole = FlowerNode.PetalSurface(s)
+            mesh.surface(rows: Self.rows, cols: Self.cols, twoSided: false, thickness: 0, position: { u, v in SIMD3(v, u, 0) }, color: { u, v in
+                let a = Self.across(v)
+                var c = color(0.04 + 0.96 * u, a)
+                c.w = whole.keep(a)
+                return c
             })
         }
         FlowerNode.centre(flower.center, scale: b.size, into: &heart)
@@ -146,9 +151,27 @@ final class LittleBloom: SCNNode {
     }
 
     /// Closer together towards a petal's sides, where its outline turns most.
-    private static func across(_ c: Int) -> Float {
-        let x = Float(c) / Float(cols) - 0.5
-        return x + 0.5 * sin(x * .pi)
+    private static func across(_ v: Float) -> Float { 0.5 * v + 0.5 * sin(v * .pi / 2) }
+
+    // MARK: Its light
+
+    /// It glows as the big flower does, and left alone at the end, it keeps a glow of its own between the beats.
+    /// Shut, its petals are wrapped so tightly that each gives less.
+    func setGlow(pulse: Float, reveal: Float, wave: Float, waveY: Float) {
+        let alone = 0.3 * smoothstep(0.8, 1, open) * max(1 - pulse, 0) * (1 - 0.6 * crowd)
+        let shine = Self.shutGain + (gain - Self.shutGain) * smoothstep(0.1, 0.7, open)
+        for (key, value) in [("gain", shine), ("pulse", pulse * FlowerNode.lift(crowd) + alone), ("reveal", reveal), ("wave", wave * (1 - 0.4 * crowd)), ("waveY", waveY)] {
+            words.setValue(NSNumber(value: value), forKey: key)
+        }
+    }
+    private static let shutGain: Float = 3.3
+
+    /// Its front petals stand out from the ones behind.
+    func setDepth(view: simd_float4x4) {
+        let middle = simdConvertPosition(site.tip + axis * (0.5 * b.length * (1 - 0.6 * open)), to: nil)
+        let reach = (b.radius + ((2 - 1.4 * crowd) * b.size - b.radius) * open) * simd_length(simdWorldTransform.columns.0)
+        words.setValue(NSNumber(value: (view * SIMD4(middle, 1)).z), forKey: "midZ")
+        words.setValue(NSNumber(value: reach), forKey: "deep")
     }
 
     // MARK: Opening
@@ -239,7 +262,7 @@ final class LittleBloom: SCNNode {
             for r in 0...Self.rows {
                 let along = 0.04 + 0.96 * Float(r) / Float(Self.rows)
                 for c in 0...Self.cols {
-                    let a = Self.across(c)
+                    let a = Self.across(2 * Float(c) / Float(Self.cols) - 1)
                     var q = surface.point(along, a)
                     q.z += s.baseRadius
                     let turn = s.azimuth + wind * q.y, st = sin(turn), ct = cos(turn)
