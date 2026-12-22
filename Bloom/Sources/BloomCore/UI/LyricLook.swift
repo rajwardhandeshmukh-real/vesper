@@ -23,6 +23,8 @@ struct LetterTime: TextAttribute {
     var appear: Double
     /// 0: the main voice; 1: the second voice.
     var voice: Int
+    /// Read right to left (Arabic, Hebrew): the light crosses it that way.
+    var rightToLeft = false
 }
 
 /// A letter, or the space between two words, and how big its word is drawn.
@@ -109,21 +111,23 @@ enum LyricLook {
         for (k, w) in words.enumerated() {
             let next = k + 1 < words.count ? words[k + 1].time : (lineEnd ?? w.time + 0.7)
             let end = min(max(w.end ?? next, w.time + 0.1), w.time + 3)
-            let chars = Array(w.text)
+            // Letters that join (Arabic, Hindi) stay together: the word is one piece the light crosses.
+            let chars = Writing.joined(w.text) ? [w.text] : w.text.map(String.init)
             let n = Double(max(chars.count, 1))
             let d = end - w.time
             // A slow word fills letter by letter across most of the time it is held; a quick one at once.
-            let slow = d / n >= 0.07 && d >= 0.3
+            let slow = d / Double(max(w.text.count, 1)) >= 0.07 && d >= 0.3
             let fill = slow ? d * 0.85 : min(0.12, d)
-            let held = w.held
+            let held = w.held, back = Writing.rightToLeft(w.text)
             for (c, ch) in chars.enumerated() {
                 let lt = LetterTime(start: w.time + fill * Double(c) / n, span: fill / n, end: end, wordStart: w.time,
                                     word: k, index: c, count: chars.count, order: order, total: total,
-                                    held: held, quick: !slow, appear: appear(k, order), voice: voice)
-                out.append(SungLetter(text: String(ch), time: lt, size: w.size))
-                order += 1
+                                    held: held, quick: !slow, appear: appear(k, order), voice: voice,
+                                    rightToLeft: back)
+                out.append(SungLetter(text: ch, time: lt, size: w.size))
+                order += ch.count
             }
-            if k + 1 < words.count { out.append(SungLetter(text: " ", time: nil, size: w.size)) }
+            if k + 1 < words.count, w.glued != true { out.append(SungLetter(text: " ", time: nil, size: w.size)) }
         }
         return out
     }

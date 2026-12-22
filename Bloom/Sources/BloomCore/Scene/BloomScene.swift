@@ -975,6 +975,9 @@ public final class BloomScene {
         public var centre: SIMD2<Float>
         public var reach: SIMD3<Float>          // sideways, up, down
         public var radius: Float { reach.x }
+        public init(amount: Float, centre: SIMD2<Float>, reach: SIMD3<Float>) {
+            self.amount = amount; self.centre = centre; self.reach = reach
+        }
     }
     public var rideFrame: RideFrame { lock.lock(); defer { lock.unlock() }; return rideShown }
     private var rideShown = RideFrame(amount: 0, centre: .zero, reach: SIMD3(0.45, 0.3, 0.3))

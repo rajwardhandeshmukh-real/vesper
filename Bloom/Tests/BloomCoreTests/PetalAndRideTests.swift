@@ -21,7 +21,7 @@ import SceneKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Petal By Petal"), palette: Palette.fallback(seed: 9))
-        for _ in 0..<(60 * 6) { b.tick(dt: 1 / 60) }
+        for _ in 0..<(60 * 6) { b.frame(dt: 1 / 60) }
         let length = 70.0
         b.setSongClock(position: 0, playing: true, duration: length)
         let f = b.flower!
@@ -31,7 +31,7 @@ import SceneKit
         var lastFallen = 0
         var seen: [ObjectIdentifier: Float] = [:]
         for frame in 0..<Int(60 * (length + 1)) {
-            b.tick(dt: 1 / 60)
+            b.frame(dt: 1 / 60)
             let t = Double(frame) / 60
             let fallen = f.petals.filter(\.shed).count
             if t < BloomScene.petalTime(0, of: n, length: length) - 0.1 { #expect(fallen == 0) }
@@ -57,13 +57,13 @@ import SceneKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Again"), palette: Palette.fallback(seed: 5))
-        for _ in 0..<(60 * 6) { b.tick(dt: 1 / 60) }
+        for _ in 0..<(60 * 6) { b.frame(dt: 1 / 60) }
         b.setSongClock(position: 150, playing: true, duration: 180)
-        for _ in 0..<(60 * 30) { b.tick(dt: 1 / 60) }
+        for _ in 0..<(60 * 30) { b.frame(dt: 1 / 60) }
         let f = b.flower!
         #expect(f.petals.filter(\.shed).count > 2)
         b.setSongClock(position: 0, playing: true, duration: 180)
-        for _ in 0..<5 { b.tick(dt: 1 / 60) }
+        for _ in 0..<5 { b.frame(dt: 1 / 60) }
         let fresh = f.petals.allSatisfy { !$0.shed }
         #expect(fresh)
     }
@@ -74,11 +74,11 @@ import SceneKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Hold On"), palette: Palette.fallback(seed: 1))
-        for _ in 0..<240 { b.tick(dt: 1 / 60) }
+        for _ in 0..<240 { b.frame(dt: 1 / 60) }
         b.ride(dragon: 1)
         var sizes: [Float] = []
         for i in 0..<(60 * 12) {
-            b.tick(dt: 1 / 60)
+            b.frame(dt: 1 / 60)
             if i > 120 {
                 let fr = b.rideFrame
                 #expect(fr.amount > 0.99)
@@ -90,7 +90,7 @@ import SceneKit
         #expect(b.dragons[0].fade == 1 && b.dragons[2].fade == 1)
         #expect(sizes.min()! > 0.5 && sizes.max()! < 0.95, "bloom size \(sizes.min()!)…\(sizes.max()!)")
         b.resetView()
-        for _ in 0..<(60 * 3) { b.tick(dt: 1 / 60) }
+        for _ in 0..<(60 * 3) { b.frame(dt: 1 / 60) }
         #expect(b.dragons[1].fade == 1)
         #expect(b.rideFrame.amount == 0)
     }

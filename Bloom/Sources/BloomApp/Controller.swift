@@ -18,6 +18,7 @@ final class Controller {
     private var liveTimer: Timer?
     private var current: TrackInfo?
     private var loadToken = 0
+    private var lyricLookup: Task<Void, Never>?
     private var songState: SongState?
     private var polling = false
 
@@ -148,7 +149,8 @@ final class Controller {
     /// Online lyrics as they come (a first answer, then perhaps better timing); if none are found,
     /// Music's own lyrics for the song, if it has any.
     private func loadLyrics(_ t: TrackInfo, token: Int) {
-        Task { @MainActor in
+        lyricLookup?.cancel()                         // the song before may have been skipped
+        lyricLookup = Task { @MainActor in
             await OnlineLookup.lyrics(title: t.title, artist: t.artist, album: t.album, duration: t.duration) {
                 [weak self] lines, synced, final in
                 guard let self, token == self.loadToken else { return }

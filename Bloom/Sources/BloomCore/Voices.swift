@@ -37,7 +37,7 @@ public enum Voices {
         // The chorus, by the rule the beat uses.
         var seen: [String: Int] = [:]
         let keys = lines.map { Rhythm.key($0.text) }
-        for k in keys where k.count >= 8 && k.contains(" ") { seen[k, default: 0] += 1 }
+        for k in keys where Rhythm.isPhrase(k) { seen[k, default: 0] += 1 }
 
         return lines.enumerated().map { i, line in
             var l = line
@@ -89,7 +89,8 @@ public enum Voices {
     /// A letter written three or more times running: a note drawn out ("sooo", "yeahhh").
     static func stretched(_ s: String) -> Bool {
         var run = 1, last: Character? = nil
-        for ch in s.lowercased() where ch.isLetter {
+        // A Japanese or Korean character is a whole syllable: three of them are sung, not one held.
+        for ch in s.lowercased() where ch.isLetter && ![.kana, .han, .hangul].contains(Writing.kind(ch)) {
             run = ch == last ? run + 1 : 1
             if run >= 3 { return true }
             last = ch
@@ -146,16 +147,16 @@ public enum Voices {
 
     /// One line's words cut at its brackets. A line with no brackets comes back as it is.
     static func splitLine(_ line: LyricLine) -> LyricLine {
-        guard line.text.contains(where: { $0 == "(" || $0 == ")" })
-            || line.words.contains(where: { $0.text.contains("(") || $0.text.contains(")") }) else { return line }
+        guard line.text.contains(where: { opens($0) || closes($0) })
+            || line.words.contains(where: { $0.text.contains { opens($0) || closes($0) } }) else { return line }
         var depth = startsInside(line.text) ? 1 : 0
         var main: [LyricWord] = [], backing: [LyricWord] = []
         for (i, w) in line.words.enumerated() {
             // Runs of letters in one voice; brackets themselves are dropped.
             var runs: [(text: String, inside: Bool)] = []
             for ch in w.text {
-                if ch == "(" { depth += 1; continue }
-                if ch == ")" { depth = max(0, depth - 1); continue }
+                if opens(ch) { depth += 1; continue }
+                if closes(ch) { depth = max(0, depth - 1); continue }
                 let inside = depth > 0
                 if let last = runs.last, last.inside == inside { runs[runs.count - 1].text.append(ch) }
                 else { runs.append((String(ch), inside)) }
@@ -180,9 +181,10 @@ public enum Voices {
             let end = w.end ?? next ?? w.time + 0.4
             let total = Double(kept.reduce(0) { $0 + $1.text.count })
             var t = w.time
-            for r in kept {
+            for (k, r) in kept.enumerated() {
                 let d = (end - w.time) * Double(r.text.count) / total
-                let p = LyricWord(text: r.text, time: t, end: t + d, loud: w.loud, guessed: w.guessed)
+                let p = LyricWord(text: r.text, time: t, end: t + d, loud: w.loud, guessed: w.guessed,
+                                  glued: k + 1 == kept.count ? w.glued : nil)
                 if r.inside { backing.append(p) } else { main.append(p) }
                 t += d
             }
@@ -190,15 +192,19 @@ public enum Voices {
         var l = line
         l.words = main
         l.backing = inOrder(line.backing + backing)
-        l.text = (main.isEmpty ? l.backing : main).map(\.text).joined(separator: " ")
+        l.text = LyricWord.text(main.isEmpty ? l.backing : main)
         return l
     }
+
+    /// Round brackets, also the wide ones Japanese and Chinese are written with.
+    private static func opens(_ c: Character) -> Bool { c == "(" || c == "（" }
+    private static func closes(_ c: Character) -> Bool { c == ")" || c == "）" }
 
     /// Whether a line begins inside brackets opened on the line before: a `)` comes before any `(`.
     static func startsInside(_ text: String) -> Bool {
         var depth = 0
         for ch in text {
-            if ch == "(" { depth += 1 } else if ch == ")" { if depth == 0 { return true }; depth -= 1 }
+            if opens(ch) { depth += 1 } else if closes(ch) { if depth == 0 { return true }; depth -= 1 }
         }
         return false
     }

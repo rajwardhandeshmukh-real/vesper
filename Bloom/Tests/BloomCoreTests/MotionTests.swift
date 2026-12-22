@@ -12,13 +12,13 @@ import SceneKit
         var g = FlowerGenome.from(title: "Orbit \(kind.rawValue)")
         g.forcedKind = kind
         b.show(genome: g, palette: Palette.fallback(seed: 3))
-        for _ in 0..<90 { b.tick(dt: 1 / 30) }                      // grown, dragons settled
+        for _ in 0..<90 { b.frame(dt: 1 / 30) }                      // grown, dragons settled
         let f = b.flower!
         let sc = b.holder.simdScale.x, base = b.holder.simdPosition
         var closest: Float = .infinity
         var worst = -1
         for _ in 0..<(30 * 20) {
-            b.tick(dt: 1 / 30)
+            b.frame(dt: 1 / 30)
             for d in b.dragons {
                 for (i, p) in d.bodyPositions.enumerated() {
                     let yL = (p.y - base.y) / sc

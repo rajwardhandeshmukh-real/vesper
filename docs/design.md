@@ -46,14 +46,28 @@ when chosen in System Settings.
   colours on another, so the animation never waits for Music.
 - **Lyrics:** looked up the moment the song changes (before the artwork), from LRCLIB `/api/get` and
   `/api/search` together. The exact match is shown as soon as it arrives; once every upload is in,
-  LyricPick takes the timing most distinct uploads agree on (at least 70% of shared lines within 0.5 s;
-  copies count once), breaking ties by the more complete side, then the most complete upload, then one
-  with real word timing. Uploads for another length of recording, or with junk timing (lines all at
+  LyricPick takes the timing most voices agree on (at least 70% of shared lines within 0.5 s). One upload
+  can hold two timings, a person's lines (`syncedLyrics`) and a program's words (`lyricsfile`): they are
+  weighed apart, the program is one voice however often its file was sent in, and so are near copies of
+  one upload. Between sides within a vote of each other, the one whose repeats come round evenly wins (the
+  music under a repeat is the same, so every line comes the same time later), unless the other is no
+  worse than careful tapping (0.2 s); then votes, then far more uploads, then the more complete side.
+  With three voices a line that is out is put right, an opening most of them have is put back, and
+  word times are kept where they start the line at the same moment. (1.1.0 always used the program's:
+  "oh yeah?" came 1.5 s late, one line 7 s.) Uploads for another length of recording, or with junk timing (lines all at
   0:00 or crammed together), are never used. (Runaway's exact match ran 3 s late and lacked its opening;
   two independent uploads agreed to 0.2 s.) Preferred format: the `lyricsfile` field with word-level
   timing (syllable pieces joined back into words); then synced `.lrc` lines, word times estimated from
-  each line's length and pace; then plain lyrics spread over the song; then Music's own lyrics.
+  each line's syllables at the song's own pace; then plain lyrics spread over the song; then Music's own lyrics.
   Instrumental and karaoke versions get none. Lyrics arrive about a second after the song starts.
+  `LyricTidy` takes out what is not sung: credits, part names, a translation under every line, and word
+  times too fast to be sung. When nothing is found: the first artist alone, then the title alone (same
+  length, and the same artist or a name in another script), then the names Apple's American store has.
+- **Other languages** (`Writing`): lines without spaces (Japanese, Chinese, Thai) are cut into words by
+  Apple's tokenizer; letters that join (Arabic, Hindi and its neighbours) are drawn as whole words the
+  light crosses; Arabic, Urdu and Hebrew run from the right, in the light, the lines and the ring. A
+  song is shown in the script its title is in, or else the one most uploads use.
+  `BloomPreview --languages outDir` draws made-up lines in 20 languages.
 - **Lyrics view:** one line at a time, never a scrolling list. The letters of a line rise into place one
   after another just before it is sung; once it has been said each letter, in the order they were sung,
   keeps moving the way it came in: it drifts up a little, grows slightly, flares in the album's colour

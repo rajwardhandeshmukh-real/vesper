@@ -72,7 +72,8 @@ enum WordTexture {
     /// to word; a few words are full white so they burn hotter. Colour comes from the mesh.
     public static func glowWords(title: String, seed: UInt64) -> CGImage {
         let words = title.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        let list = words.isEmpty ? ["Vesper"] : words
+        // Arabic and Hebrew titles read along the rows from the right.
+        let list = words.isEmpty ? ["Vesper"] : Writing.rightToLeft(title) ? words.reversed() : words
         let s = size
         let ctx = CGContext(data: nil, width: s, height: s, bitsPerComponent: 8, bytesPerRow: s * 4,
                             space: CGColorSpace(name: CGColorSpace.sRGB)!,

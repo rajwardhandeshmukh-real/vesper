@@ -9,6 +9,13 @@ import BloomCore
 // Usage: BloomPreview <outDir> [seconds-per-song]
 let args = CommandLine.arguments
 
+extension BloomScene {
+    /// One frame, its memory given back before the next: a song's worth of them in one go takes gigabytes.
+    func frame(dt: Float, level: Float = 0) {
+        autoreleasepool { tick(dt: dt, level: level); SCNTransaction.flush() }
+    }
+}
+
 // Icon mode: BloomPreview --icon out.png  → the 1024² app icon: the note-bloom mark on a night tile.
 if args.count > 2, args[1] == "--icon" {
     let png: Data = MainActor.assumeIsolated {
@@ -117,13 +124,13 @@ if args.count > 2, args[1] == "--ui" {
     b.show(genome: FlowerGenome.from(title: title), palette: pal)
     b.setRhythm(.steady(bpm: 120, duration: 200))
     b.setSongClock(position: 30, playing: true, duration: 200)
-    for _ in 0..<420 { b.tick(dt: 1 / 60) }
+    for _ in 0..<420 { b.frame(dt: 1 / 60) }
     let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
     r.scene = b.scene
     r.pointOfView = b.cameraNode
     let normal = r.snapshot(atTime: 7, with: size, antialiasingMode: .multisampling4X)
     b.ride(dragon: 0)
-    for _ in 0..<240 { b.tick(dt: 1 / 60) }
+    for _ in 0..<240 { b.frame(dt: 1 / 60) }
     let riding = r.snapshot(atTime: 11, with: size, antialiasingMode: .multisampling4X)
     MainActor.assumeIsolated {
         let model = NowPlayingModel()
@@ -225,7 +232,7 @@ if args.count > 2, args[1] == "--lyrics" {
         b.show(genome: FlowerGenome.from(title: title), palette: pal)
         b.setRhythm(.steady(bpm: 120, duration: 200))
         b.setSongClock(position: 30, playing: true, duration: 200)
-        for _ in 0..<420 { b.tick(dt: 1 / 60) }
+        for _ in 0..<420 { b.frame(dt: 1 / 60) }
         let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         r.scene = b.scene
         r.pointOfView = b.cameraNode
@@ -236,7 +243,7 @@ if args.count > 2, args[1] == "--lyrics" {
             model.setLyrics(lines, synced: true)
             model.setRhythm(.steady(bpm: 120, duration: 200))
             for (shot, t) in moments where name == "rose" || shot.hasPrefix("2") || shot.hasPrefix("4") {
-                model.setPosition(t - 0.04, playing: false)
+                model.setPosition(t - LyricStage.ahead, playing: false)
                 let v = ZStack(alignment: .topLeading) {
                     Image(nsImage: frame).resizable()
                     LyricsView(model: model, scale: 1)
@@ -265,7 +272,7 @@ if args.count > 2, args[1] == "--dragon" {
     b.focus = SIMD3(0, 0.3, 0)
     b.show(genome: FlowerGenome.from(title: args.count > 3 ? args[3] : "Die For You"), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
     let freeze = ProcessInfo.processInfo.environment["DRAGON_T"].flatMap(Double.init) ?? 6
-    for _ in 0..<Int(60 * freeze) { b.tick(dt: 1 / 60) }
+    for _ in 0..<Int(60 * freeze) { b.frame(dt: 1 / 60) }
     let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
     r.scene = b.scene
     r.pointOfView = b.cameraNode
@@ -295,12 +302,12 @@ if args.count > 1, args[1] == "--bench" {
     let b = BloomScene()
     b.playsIntro = false
     b.show(genome: FlowerGenome.from(title: "Die For You"), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
-    for _ in 0..<200 { b.tick(dt: 1 / 60) }
+    for _ in 0..<200 { b.frame(dt: 1 / 60) }
     var times: [Double] = []
     for i in 0..<1200 {
         if i % 30 == 0 { b.beat(strength: 0.8) }
         if i % 400 == 0 { b.drop() }
-        let t0 = CACurrentMediaTime(); b.tick(dt: 1 / 60); times.append((CACurrentMediaTime() - t0) * 1000)
+        let t0 = CACurrentMediaTime(); b.frame(dt: 1 / 60); times.append((CACurrentMediaTime() - t0) * 1000)
     }
     times.sort()
     print(String(format: "tick ms: median %.2f  p95 %.2f  worst %.2f", times[600], times[1140], times.last!))
@@ -316,7 +323,7 @@ if args.count > 2, args[1] == "--ride" {
     b.focus = SIMD3(0, 0.3, 0)
     let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)]
     b.show(genome: FlowerGenome.from(title: title), palette: pal)
-    for _ in 0..<360 { b.tick(dt: 1 / 60) }
+    for _ in 0..<360 { b.frame(dt: 1 / 60) }
     b.ride(dragon: 0)
     let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
     r.scene = b.scene
@@ -339,7 +346,7 @@ if args.count > 2, args[1] == "--ride" {
     var shot = 0, t = 6.0
     for f in 1...720 {                                   // 12 s; a beat every half second
         if f % 30 == 0 { b.beat(strength: 0.8) }
-        b.tick(dt: 1 / 60); t += 1 / 60
+        b.frame(dt: 1 / 60); t += 1 / 60
         if [24, 50, 80, 115, 168, 200, 280, 390, 456, 520, 600, 700].contains(f) {   // 168, 456: second voices
             let frameImg = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
             let ride = b.rideFrame
@@ -377,7 +384,7 @@ if args.count > 3, args[1] == "--art" {
     b.playsIntro = false
     b.focus = SIMD3(0, 0.3, 0)
     b.show(genome: FlowerGenome.from(title: args.count > 4 ? args[4] : "Bound 2"), palette: pal)
-    for _ in 0..<480 { b.tick(dt: 1 / 60) }
+    for _ in 0..<480 { b.frame(dt: 1 / 60) }
     let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
     r.scene = b.scene
     r.pointOfView = b.cameraNode
@@ -395,7 +402,7 @@ if args.count > 3, args[1] == "--webexport" {
     let length = 3600.0
     b.setRhythm(Rhythm.steady(bpm: 84, duration: length, punch: 0.6))
     b.setSongClock(position: 0, playing: true, duration: length)
-    for _ in 0..<(60 * 8) { b.tick(dt: 1 / 60, level: 0.3) }
+    for _ in 0..<(60 * 8) { b.frame(dt: 1 / 60, level: 0.3) }
     do {
         print(try WebExport.write(b, to: dir))
     } catch {
@@ -421,15 +428,78 @@ if args.count > 6, args[1] == "--loop" {
     r.scene = b.scene
     r.pointOfView = b.cameraNode
     var t = 0.0
-    for _ in 0..<(60 * 8) { b.tick(dt: 1 / 60, level: 0.3); t += 1 / 60 }   // grown, dragons settled
+    for _ in 0..<(60 * 8) { b.frame(dt: 1 / 60, level: 0.3); t += 1 / 60 }   // grown, dragons settled
     for i in 0..<Int((secs * 30).rounded()) {
-        b.tick(dt: 1 / 30, level: 0.3)
+        b.frame(dt: 1 / 30, level: 0.3)
         t += 1 / 30
         let img = r.snapshot(atTime: t, with: size, antialiasingMode: .multisampling4X)
         try! NSBitmapImageRep(data: img.tiffRepresentation!)!.representation(using: .png, properties: [:])!
             .write(to: dir.appendingPathComponent(String(format: "f_%04d.png", i)))
     }
     print("rendered \(Int((secs * 30).rounded())) frames, ending \(String(format: "%.1f", t)) s into the song")
+    exit(0)
+}
+// Other languages: BloomPreview --languages outDir → one sheet of a line half sung in each of many
+// scripts, as the lyrics view draws it, and one as the dragon's ring does. The words are made up.
+if args.count > 2, args[1] == "--languages" {
+    let dir = URL(fileURLWithPath: args[2])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let all: [(String, String)] = [
+        ("Hindi", "रात में फूल धीरे धीरे खिलता है (खिलता है)"), ("Punjabi", "ਰਾਤ ਨੂੰ ਫੁੱਲ ਹੌਲੀ ਹੌਲੀ ਖਿੜਦਾ ਹੈ"),
+        ("Bengali", "রাতে ফুল ধীরে ধীরে ফোটে"), ("Tamil", "இரவில் பூ மெதுவாக மலர்கிறது"),
+        ("Telugu", "రాత్రి పువ్వు నెమ్మదిగా వికసిస్తుంది"), ("Malayalam", "രാത്രിയിൽ പൂവ് പതുക്കെ വിരിയുന്നു"),
+        ("Japanese", "夜の庭で花がゆっくり目を覚ます（目を覚ます）"), ("Chinese", "夜里的花园慢慢开出一朵花"),
+        ("Korean", "밤의 정원에서 꽃이 천천히 피어나요"), ("Thai", "ดอกไม้ค่อยๆบานในคืนที่เงียบสงบ"),
+        ("Arabic", "في الليل تتفتح الزهرة ببطء (ببطء)"), ("Urdu", "رات کو پھول آہستہ کھلتا ہے"),
+        ("Hebrew", "בלילה הפרח נפתח לאט"), ("Russian", "Ночью цветок медленно раскрывается"),
+        ("Greek", "Τη νύχτα το λουλούδι ανοίγει αργά"), ("Vietnamese", "Đêm xuống đóa hoa khẽ nở trong vườn"),
+        ("Turkish", "Gece çiçek yavaşça açılır"), ("Kannada", "ರಾತ್ರಿ ಹೂವು ನಿಧಾನವಾಗಿ ಅರಳುತ್ತದೆ"), ("Burmese", "ညမှာ ပန်းလေးပွင့်တယ်"),
+        ("English", "At night the flower slowly opens"),
+    ]
+    let samples = args.count > 3 ? all.filter { args[3...].contains($0.0) } : all       // only the languages named, if any
+    let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C), RGB(hex: 0x1A0A2E)]
+    let across = 3
+    MainActor.assumeIsolated {
+        @MainActor func model(_ text: String) -> NowPlayingModel {
+            let m = NowPlayingModel()
+            m.setSong(id: "x", title: "Sample", artist: "", album: "", palette: pal, duration: 60)
+            m.setLyrics(LRC.parse("[00:10.00]\(text)\n[00:14.00]\(text)\n[00:18.00]\(text)"), synced: true)
+            return m
+        }
+        @MainActor func sheet(_ name: String, cell: CGSize, _ draw: @escaping @MainActor (NowPlayingModel) -> AnyView) {
+            // One language at a time: all of them in one picture would take over a gigabyte.
+            let rows = (samples.count + across - 1) / across, gap = 2
+            let w = Int(cell.width) + gap, h = Int(cell.height) + gap
+            let g = CGContext(data: nil, width: across * w, height: rows * h, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            for (k, (language, text)) in samples.enumerated() {
+                autoreleasepool {
+                    let ir = ImageRenderer(content: ZStack(alignment: .topLeading) {
+                        Color(red: 0.12, green: 0.03, blue: 0.1)
+                        draw(model(text))
+                        Text(language).font(.system(size: 13)).foregroundStyle(.white.opacity(0.5)).padding(8)
+                    }.frame(width: cell.width, height: cell.height).clipped())
+                    ir.scale = 1
+                    g.draw(ir.cgImage!, in: CGRect(origin: CGPoint(x: k % across * w, y: (rows - 1 - k / across) * h + gap), size: cell))
+                }
+                CATransaction.flush()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.01))      // lets what it drew with go
+            }
+            try! NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!
+                .write(to: dir.appendingPathComponent(name))
+        }
+        sheet("languages_line.png", cell: CGSize(width: 560, height: 270)) { m in
+            m.setPosition(15.3 - LyricStage.ahead, playing: false)
+            return AnyView(LyricsView(model: m, scale: 1).padding(.leading, 30).padding(.trailing, 20))
+        }
+        sheet("languages_ring.png", cell: CGSize(width: 560, height: 420)) { m in
+            AnyView(Canvas { g, size in
+                LyricRing.draw(&g, size: size, lines: m.shownLyrics, time: 15.3,
+                               frame: .init(amount: 1, centre: SIMD2(0, -0.1), reach: SIMD3(1.0, 0.6, 0.5)),
+                               scale: 0.9, palette: pal)
+            })
+        }
+    }
     exit(0)
 }
 // Stills mode: BloomPreview --stills outDir "Title A" "Title B" …  → one grown frame per title.
@@ -445,7 +515,7 @@ if args.count > 3, args[1] == "--stills" {
         b.focus = SIMD3(0, 0.3, 0)
         let g = FlowerGenome.from(title: title)
         b.show(genome: g, palette: palettes[i % palettes.count].map { RGB(hex: $0) })
-        for _ in 0..<(60 * 7) { b.tick(dt: 1 / 60) }
+        for _ in 0..<(60 * 7) { b.frame(dt: 1 / 60) }
         let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         r.scene = b.scene
         r.pointOfView = b.cameraNode

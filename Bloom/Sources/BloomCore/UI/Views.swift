@@ -437,7 +437,7 @@ struct RideLyricsView: View {
     let scale: CGFloat
     var body: some View {
         TimelineView(.animation) { ctx in
-            let t = model.position(at: ctx.date.timeIntervalSince1970) + 0.04
+            let t = model.position(at: ctx.date.timeIntervalSince1970) + LyricStage.ahead
             let frame = model.scene.rideFrame
             let lines = model.shownLyrics
             let palette = model.palette
@@ -512,7 +512,25 @@ public enum LyricRing {
         /// Each letter resolved at its size, once a frame, for every layer.
         let glyphs: [GraphicsContext.ResolvedText]
         let widths: [Double]
-        let parts: [Range<Int>]
+        /// The letters of each run, from left to right.
+        let parts: [[Int]]
+    }
+
+    /// Letters `r` in the order they stand from left to right. A line that reads from the right is turned
+    /// round; in either kind, words that read the other way from the line are turned round within it.
+    static func leftToRight(_ letters: [SungLetter], _ r: Range<Int>) -> [Int] {
+        let back = Writing.rightToLeft(letters.map(\.text).joined())
+        func other(_ i: Int) -> Bool { letters[i].time != nil && Writing.rightToLeft(letters[i].text) != back }
+        var out: [Int] = [], i = r.lowerBound
+        while i < r.upperBound {
+            guard other(i) else { out.append(i); i += 1; continue }
+            // A run read the other way: these letters, and the spaces between them.
+            var end = i, k = i
+            while k < r.upperBound, other(k) || letters[k].time == nil { if other(k) { end = k }; k += 1 }
+            out += (i...end).reversed()
+            i = end + 1
+        }
+        return back ? out.reversed() : out
     }
 
     static func letter(_ l: SungLetter, size fs: Double, italic: Bool) -> Text {
@@ -522,7 +540,7 @@ public enum LyricRing {
     }
 
     /// Lays `letters` round an oval `length` long. Short lines arch over the top; long ones split at
-    /// the space nearest their middle and carry on round the bottom; all shrink to fit if they must.
+    /// the gap between words nearest their middle and carry on round the bottom; all shrink to fit if they must.
     static func lay(_ letters: [SungLetter], size base: Double, italic: Bool, length L: Double,
                     in g: GraphicsContext) -> Laid? {
         guard !letters.isEmpty else { return nil }
@@ -539,15 +557,18 @@ public enum LyricRing {
         if total > topCap {
             var acc = 0.0, bestGap = Double.infinity
             for (i, l) in letters.enumerated() {
-                if l.text == " ", abs(acc - total / 2) < bestGap { bestGap = abs(acc - total / 2); split = i }
+                // Between words: at a space, or where the next word follows directly.
+                if l.time == nil || (i > 0 && l.time?.index == 0 && letters[i - 1].time != nil), abs(acc - total / 2) < bestGap { bestGap = abs(acc - total / 2); split = i }
                 acc += widths[i]
             }
         }
-        let parts = [0..<split, min(split + 1, letters.count)..<letters.count].filter { !$0.isEmpty }
+        let rest = split < letters.count && letters[split].time == nil ? split + 1 : split
+        let parts = [0..<split, rest..<letters.count].filter { !$0.isEmpty }
         let spans = parts.map { r in r.map { widths[$0] }.reduce(0, +) }
         let fit = min(topCap / max(spans[0], 1), spans.count > 1 ? bottomCap / max(spans[1], 1) : 1, 1)
         if fit < 1 { fs *= fit; widths = measure(fs) }
-        return Laid(letters: letters, fs: fs, italic: italic, glyphs: glyphs, widths: widths, parts: parts)
+        return Laid(letters: letters, fs: fs, italic: italic, glyphs: glyphs, widths: widths,
+                    parts: parts.map { leftToRight(letters, $0) })
     }
 
     public static func draw(_ g: inout GraphicsContext, size: CGSize, lines: [LyricLine], time t: Double,
@@ -644,17 +665,9 @@ public enum LyricRing {
                     guard st.fill > 0 else { continue }
                     var lit = cx
                     if st.fill < 1 {
-                        // The light's edge, soft, moving across the letter in the way it reads.
-                        let gw = w - v.fs * 0.035, feather = 0.35 * em, pad = 2 * em
-                        let edge = -gw / 2 - feather + (gw + feather) * st.fill
-                        lit.clipToLayer { m in
-                            m.fill(Path(CGRect(x: -gw / 2 - pad, y: -pad, width: edge + gw / 2 + pad, height: 2 * pad)),
-                                   with: .color(.white))
-                            m.fill(Path(CGRect(x: edge, y: -pad, width: feather, height: 2 * pad)),
-                                   with: .linearGradient(Gradient(colors: [.white, .white.opacity(0)]),
-                                                         startPoint: CGPoint(x: edge, y: 0),
-                                                         endPoint: CGPoint(x: edge + feather, y: 0)))
-                        }
+                        let gw = w - v.fs * 0.035
+                        SungTextRenderer.light(&lit, over: CGRect(x: -gw / 2, y: 0, width: gw, height: 0), fill: st.fill,
+                                               feather: 0.35 * em, pad: 2 * em, rightToLeft: lt.rightToLeft)
                     }
                     if pass == .letters { lit.draw(glyph, at: .zero, anchor: anchor) }
                     else {
@@ -678,7 +691,7 @@ public struct LyricsView: View {
     public var body: some View {
         // Hidden while riding a dragon (the ring shows the words then): no need to draw it every frame.
         TimelineView(.animation(paused: model.riding)) { ctx in
-            let t = model.position(at: ctx.date.timeIntervalSince1970) + 0.04
+            let t = model.position(at: ctx.date.timeIntervalSince1970) + LyricStage.ahead
             let lines = model.shownLyrics
             ZStack(alignment: .leading) {
                 // No one singing: three dots in the words' place, lighting up until they start.
@@ -706,11 +719,14 @@ public struct LyricsView: View {
 
 /// When each line slides in and fades out. Everything is a function of the song position, so it is
 /// perfectly smooth and never depends on SwiftUI animation timing.
-enum LyricStage {
+public enum LyricStage {
+    /// The lyrics run this far ahead of the song: a letter takes 0.15 s to come alight, so it is bright as
+    /// its word is heard, not after.
+    public static let ahead = 0.12
     /// A line on show: how far in (`enter`, 0 … 1) and out (`exit`, 0 … 1 over `fade`), and the moments
     /// it starts rising in and starts to go.
     struct Stage { let index: Int; let enter: Double; let exit: Double; let enterAt: Double; let exitAt: Double }
-    static let lead = 0.42          // a line starts rising in this long before it is sung
+    static let lead = 0.42         // a line starts rising in this long before it is sung
     static let fade = 0.5
     /// How long one letter takes to go: to drift up and melt into light.
     static let leave = 0.9
@@ -789,7 +805,8 @@ struct LyricLineView: View {
 
     var body: some View {
         let parts = LyricLook.letters(for: line)
-        let base = (line.text.count > 44 ? 42 : 52) * scale
+        let base = (Writing.width(line.text) > 44 ? 42 : 52) * scale
+        let back = Writing.rightToLeft(line.text)
         VStack(alignment: .leading, spacing: 6 * scale) {
             if !parts.main.isEmpty {
                 voice(parts.main, size: base, italic: false, glow: colours.main)
@@ -798,6 +815,7 @@ struct LyricLineView: View {
                 voice(parts.backing, size: base * Self.second, italic: true, glow: colours.second)
             }
         }
+        .environment(\.layoutDirection, back ? .rightToLeft : .leftToRight)       // Arabic and Hebrew start at the right
     }
 
     /// One voice: one text, laid out once, drawn by `SungTextRenderer` in its three layers. It is
@@ -807,7 +825,7 @@ struct LyricLineView: View {
             .foregroundStyle(.white)
             .lineSpacing(size * 0.1)
             .textRenderer(SungTextRenderer(time: time, exitAt: exitAt, spread: spread, glow: glow,
-                                           pulse: pulse, scale: scale, size: size))
+                                           pulse: pulse, scale: scale, size: size, rightToLeft: Writing.rightToLeft(line.text)))
             .fixedSize(horizontal: false, vertical: true)
             .scaleEffect(x: 1, y: 1.1, anchor: .leading)       // a little stretched, top and bottom
     }
@@ -837,6 +855,8 @@ struct SungTextRenderer: TextRenderer {
     var scale: CGFloat
     /// The voice's font size before louder words are made bigger.
     var size: CGFloat
+    /// The line starts at the right.
+    var rightToLeft = false
     /// A voice is drawn in three layers, in this order: the dark shadow of its letters (so they read
     /// on any background), the glow of those being sung, and the letters themselves, once. So the
     /// shadow never dims the glow, and the glow never tints or thickens the letters.
@@ -853,14 +873,19 @@ struct SungTextRenderer: TextRenderer {
     }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        let area = layout.reduce(CGRect.null) { $0.union($1.typographicBounds.rect) }
+        guard !area.isNull else { return }
+        // Lines set from the right are laid out in the padding's width too, and stand that much too far
+        // right: the widest belongs at the left edge.
+        if rightToLeft, let left = layout.joined().filter({ $0[LetterTime.self] != nil }).map(\.typographicBounds.rect.minX).min() {
+            ctx.translateBy(x: -left, y: 0)
+        }
         // The text is filled plain white: drawn with the grain fill, "shadow only" draws every letter.
         var shade = ctx
         shade.addFilter(.shadow(color: .black.opacity(0.55), radius: 16 * scale, options: .shadowOnly))
         shade.drawLayer { l in letters(layout, in: l, pass: .letters) }
         letters(layout, in: ctx, pass: .glow)
         // The letters, then the grain laid over exactly them.
-        let area = layout.reduce(CGRect.null) { $0.union($1.typographicBounds.rect) }
-        guard !area.isNull else { return }
         let pad = displayPadding
         ctx.drawLayer { l in
             letters(layout, in: l, pass: .letters)
@@ -900,19 +925,7 @@ struct SungTextRenderer: TextRenderer {
                 guard st.fill > 0 else { continue }
                 var lit = c
                 if st.fill < 1 {
-                    // The light's edge, soft, moving left to right across the letter.
-                    let feather = 0.35 * em
-                    let edge = Double(b.minX) - feather + (Double(b.width) + feather) * st.fill
-                    let pad = 40 * sc
-                    lit.clipToLayer { m in
-                        let top = Double(b.minY) - pad, h = Double(b.height) + 2 * pad
-                        m.fill(Path(CGRect(x: Double(b.minX) - pad, y: top, width: edge - Double(b.minX) + pad, height: h)),
-                               with: .color(.white))
-                        m.fill(Path(CGRect(x: edge, y: top, width: feather, height: h)),
-                               with: .linearGradient(Gradient(colors: [.white, .white.opacity(0)]),
-                                                     startPoint: CGPoint(x: edge, y: 0),
-                                                     endPoint: CGPoint(x: edge + feather, y: 0)))
-                    }
+                    Self.light(&lit, over: b, fill: st.fill, feather: 0.35 * em, pad: 40 * sc, rightToLeft: lt.rightToLeft)
                 }
                 if pass == .letters { lit.draw(run) }
                 else {
@@ -921,6 +934,25 @@ struct SungTextRenderer: TextRenderer {
                     Self.glowing(in: light, glow: glow, amount: glowing, pulse: pulse, em: em) { $0.draw(run) }
                 }
             }
+        }
+    }
+
+    /// Clips to the part of `b` the light has reached: its edge is soft, and crosses the letter the way it
+    /// is read.
+    static func light(_ g: inout GraphicsContext, over b: CGRect, fill: Double, feather: Double, pad: Double, rightToLeft: Bool) {
+        let w = Double(b.width), x0 = Double(b.minX)
+        let gone = -feather + (w + feather) * fill                          // how far across its edge is
+        let top = Double(b.minY) - pad, h = Double(b.height) + 2 * pad
+        /// The strip from `a` to `b` across, counted from the side the letter is read from.
+        func strip(_ a: Double, _ b: Double) -> CGRect {
+            CGRect(x: rightToLeft ? x0 + w - b : x0 + a, y: top, width: max(b - a, 0), height: h)
+        }
+        let edge = rightToLeft ? x0 + w - gone : x0 + gone, end = rightToLeft ? edge - feather : edge + feather
+        g.clipToLayer { m in
+            m.fill(Path(strip(-pad, gone)), with: .color(.white))
+            m.fill(Path(strip(gone, gone + feather)),
+                   with: .linearGradient(Gradient(colors: [.white, .white.opacity(0)]),
+                                         startPoint: CGPoint(x: edge, y: 0), endPoint: CGPoint(x: end, y: 0)))
         }
     }
 

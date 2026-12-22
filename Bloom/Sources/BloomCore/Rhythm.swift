@@ -333,6 +333,13 @@ public struct Rhythm: Codable, Equatable, Sendable {
         return Rhythm(bpm: bpm, beats: beats, strengths: strengths, downbeat: down, drops: [], sure: sure)
     }
 
+    /// Long enough to be a line of a chorus, not just "yeah": a few words (or, in a language written
+    /// without spaces, a few characters).
+    static func isPhrase(_ key: String) -> Bool {
+        let w = Writing.width(key)
+        return key.contains(" ") ? w >= 8 : w >= 10 && Writing.unspaced(key)
+    }
+
     static func key(_ s: String) -> String {
         String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == " " })
             .split(separator: " ").joined(separator: " ")
@@ -342,7 +349,7 @@ public struct Rhythm: Codable, Equatable, Sendable {
     static func chorusLines(_ lines: [LyricLine]) -> [Int] {
         var count: [String: Int] = [:]
         let keys = lines.map { key($0.text) }
-        for k in keys where k.count >= 8 && k.contains(" ") { count[k, default: 0] += 1 }
+        for k in keys where isPhrase(k) { count[k, default: 0] += 1 }
         return keys.indices.filter { (count[keys[$0]] ?? 0) >= 2 }
     }
 

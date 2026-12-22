@@ -10,13 +10,13 @@ import SceneKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Last Light"), palette: Palette.fallback(seed: 4))
-        for _ in 0..<120 { b.tick(dt: 1 / 60) }
+        for _ in 0..<120 { b.frame(dt: 1 / 60) }
         b.setRhythm(Rhythm.steady(bpm: 110, duration: length))
         b.setSongClock(position: 0, playing: true, duration: length)
-        b.tick(dt: 1 / 60)
+        b.frame(dt: 1 / 60)
         return b
     }
-    func play(_ b: BloomScene, _ seconds: Double) { for _ in 0..<Int(seconds * 60) { b.tick(dt: 1 / 60) } }
+    func play(_ b: BloomScene, _ seconds: Double) { for _ in 0..<Int(seconds * 60) { b.frame(dt: 1 / 60) } }
     func burning(_ b: BloomScene) -> Int { b.flames.reduce(0) { $0 + ($1.particleSystems?.count ?? 0) } }
 
     @Test func previewingTheEndingKeepsTheRealOne() {
@@ -56,7 +56,7 @@ import SceneKit
         b.showAsync(genome: FlowerGenome.from(title: "Skipped To"), palette: Palette.fallback(seed: 6), regrow: true)
         b.showAsync(genome: FlowerGenome.from(title: "Skipped To"), palette: Palette.fallback(seed: 7), regrow: false)
         var waited = 0
-        while b.flower === old && waited < 600 { Thread.sleep(forTimeInterval: 0.005); b.tick(dt: 1 / 60); waited += 1 }
+        while b.flower === old && waited < 600 { Thread.sleep(forTimeInterval: 0.005); b.frame(dt: 1 / 60); waited += 1 }
         let new = try #require(b.flower)
         #expect(new !== old)
         #expect(new.simdScale.x < old.simdScale.x * 0.3, "the new song's flower grows in rather than taking the old one's place")
@@ -66,7 +66,7 @@ import SceneKit
         let b = scene(length: 120)
         #expect(!b.isZoomed)
         b.zoom(by: 3, at: SIMD2(0.2, 0.1), aspect: 1.6)
-        b.tick(dt: 1 / 60)
+        b.frame(dt: 1 / 60)
         #expect(b.isZoomed)
         b.resetView()
         play(b, 4)

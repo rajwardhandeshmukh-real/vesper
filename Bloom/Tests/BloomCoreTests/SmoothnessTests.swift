@@ -10,14 +10,14 @@ import SceneKit
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Smooth Operator"), palette: Palette.fallback(seed: 4))
         let dt: Float = 1 / 60
-        for _ in 0..<240 { b.tick(dt: dt) }
+        for _ in 0..<240 { b.frame(dt: dt) }
         var heads: [[SIMD3<Float>]] = Array(repeating: [], count: 3)
         var mids: [[SIMD3<Float>]] = Array(repeating: [], count: 3)
         var fwds: [[SIMD3<Float>]] = Array(repeating: [], count: 3)
         for f in 0..<(60 * 30) {
             if f % 30 == 0 { b.beat(strength: 0.9) }
             if f == 600 || f == 1300 { b.drop() }
-            b.tick(dt: dt)
+            b.frame(dt: dt)
             for (i, d) in b.dragons.enumerated() {
                 heads[i].append(d.headWorld); mids[i].append(d.bodyWorld(30)); fwds[i].append(d.headForward)
             }
@@ -44,13 +44,13 @@ import SceneKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Counter"), palette: Palette.fallback(seed: 2))
-        for _ in 0..<240 { b.tick(dt: 1 / 60) }
+        for _ in 0..<240 { b.frame(dt: 1 / 60) }
         let f = b.flower!
         let centre = f.simdConvertPosition(.zero, to: nil)
         func angle(_ p: SIMD3<Float>) -> Float { atan2(p.z - centre.z, p.x - centre.x) }
         let mark0 = f.headPivot.simdConvertPosition(SIMD3(0.3, 0, 0), to: nil)
         let d0 = b.dragons[0].headWorld
-        for _ in 0..<60 { b.tick(dt: 1 / 60) }
+        for _ in 0..<60 { b.frame(dt: 1 / 60) }
         let mark1 = f.headPivot.simdConvertPosition(SIMD3(0.3, 0, 0), to: nil)
         let d1 = b.dragons[0].headWorld
         func turn(_ a: Float, _ b: Float) -> Float { var x = b - a; while x > .pi { x -= 2 * .pi }; while x < -.pi { x += 2 * .pi }; return x }

@@ -18,7 +18,7 @@ import AppKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Zoom Test"), palette: Palette.fallback(seed: 5))
-        for _ in 0..<120 { b.tick(dt: 1 / 30) }
+        for _ in 0..<120 { b.frame(dt: 1 / 30) }
         return b
     }
 
@@ -29,12 +29,12 @@ import AppKit
         let before = simd_distance(b.cameraNode.simdWorldPosition, head)
         for d in b.dragons { d.isHidden = true }            // aim at the flower, not a passing dragon
         b.zoom(by: 3, at: at, aspect: aspect)
-        for _ in 0..<60 { b.tick(dt: 1 / 30) }
+        for _ in 0..<60 { b.frame(dt: 1 / 30) }
         let after = simd_distance(b.cameraNode.simdWorldPosition, b.flowerHeadPosition!)
         #expect(after < before * 0.5)
         #expect(simd_distance(screen(b, b.flowerHeadPosition!), at) < 0.2)   // the bloom stayed under the pointer
         b.resetView()
-        for _ in 0..<90 { b.tick(dt: 1 / 30) }
+        for _ in 0..<90 { b.frame(dt: 1 / 30) }
         #expect(abs(simd_distance(b.cameraNode.simdWorldPosition, b.flowerHeadPosition!) - before) < 0.3)
         #expect(!b.isZoomed)
     }
@@ -44,7 +44,7 @@ import AppKit
         let d = b.dragons[0]
         b.zoom(by: 4, at: screen(b, d.headWorld), aspect: aspect)
         let start = d.headWorld
-        for _ in 0..<75 { b.tick(dt: 1 / 30) }              // it flies on for 2.5 s
+        for _ in 0..<75 { b.frame(dt: 1 / 30) }              // it flies on for 2.5 s
         #expect(simd_distance(d.headWorld, start) > 0.5)
         let s = screen(b, d.bodyWorld(0))
         #expect(abs(s.x) < 0.75 && abs(s.y) < 0.75, "the dragon left the view: \(s)")
@@ -54,7 +54,7 @@ import AppKit
         let b = grown()
         let p0 = b.cameraNode.simdWorldPosition
         b.pan(by: SIMD2(0.5, 0), aspect: aspect)
-        for _ in 0..<30 { b.tick(dt: 1 / 30) }
+        for _ in 0..<30 { b.frame(dt: 1 / 30) }
         #expect(simd_distance(b.cameraNode.simdWorldPosition, p0) < 0.2)       // the normal view stays put
     }
 
@@ -66,7 +66,7 @@ import AppKit
         cg.location = CGPoint(x: 900, y: 300)
         let e = try #require(NSEvent(cgEvent: cg))
         v.scrollWheel(with: e)
-        b.tick(dt: 1 / 30)
+        b.frame(dt: 1 / 30)
         #expect(b.isZoomed)
     }
 }
@@ -84,14 +84,14 @@ import AppKit
         let b = BloomScene()
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: "Tap Test"), palette: Palette.fallback(seed: 9))
-        for _ in 0..<120 { b.tick(dt: 1 / 30) }
+        for _ in 0..<120 { b.frame(dt: 1 / 30) }
         return b
     }
 
     func tap(_ b: BloomScene, _ at: SIMD2<Float>) async -> BloomScene.Tapped {
         await withCheckedContinuation { k in
             b.tap(at: at, aspect: aspect) { k.resume(returning: $0) }
-            b.tick(dt: 1 / 30)
+            b.frame(dt: 1 / 30)
         }
     }
 
@@ -109,7 +109,7 @@ import AppKit
         let d = b.dragons[1]
         #expect(await tap(b, screen(b, d.headWorld)) == .dragon)
         #expect(b.isRiding && b.isZoomed)
-        for _ in 0..<90 { b.tick(dt: 1 / 30) }
+        for _ in 0..<90 { b.frame(dt: 1 / 30) }
         let cam = b.cameraNode.simdWorldPosition
         // Circling with the dragon: on its side of the flower, at its bearing round it…
         let centre = b.flowerHeadPosition!
@@ -120,7 +120,7 @@ import AppKit
         #expect(simd_dot(look, simd_normalize(centre - cam)) > 0.97)
         #expect(d.fade < 0.01)
         b.resetView()
-        for _ in 0..<120 { b.tick(dt: 1 / 30) }
+        for _ in 0..<120 { b.frame(dt: 1 / 30) }
         #expect(!b.isRiding && !b.isZoomed)
         #expect(simd_distance(b.cameraNode.simdWorldPosition, home) < 1.0)
         #expect(abs(b.cameraNode.camera!.fieldOfView - 36) < 0.01)
@@ -129,10 +129,10 @@ import AppKit
     @Test func zoomingOutLeavesTheRide() {
         let b = grown()
         b.ride(dragon: 0)
-        for _ in 0..<40 { b.tick(dt: 1 / 30) }
+        for _ in 0..<40 { b.frame(dt: 1 / 30) }
         #expect(b.isRiding)
         b.zoom(by: 0.8, at: .zero, aspect: aspect)
-        b.tick(dt: 1 / 30)
+        b.frame(dt: 1 / 30)
         #expect(!b.isRiding)
     }
 }

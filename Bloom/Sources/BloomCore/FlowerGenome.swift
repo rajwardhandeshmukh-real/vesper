@@ -42,7 +42,7 @@ public struct FlowerGenome: Equatable {
     public static func cleanTitle(_ raw: String) -> String {
         var s = raw
         // Drop (...) and [...] parts: "(feat. X)", "[Live]", "(Remastered)".
-        s = s.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\s*[\(\[（【［][^\)\]）】］]*[\)\]）】］]"#, with: "", options: .regularExpression)
         // Drop " - Remastered 2011", " - Live at ...", " - Radio Edit" style suffixes.
         s = s.replacingOccurrences(
             of: #"\s+-\s+.*\b(remaster(ed)?|live|version|edit|mix|mono|stereo|demo|acoustic|feat|from|bonus)\b.*$"#,

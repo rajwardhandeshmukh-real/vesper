@@ -52,7 +52,7 @@ import Metal
         var t = 0.0
         func frame() -> Double {
             t += 1 / 30
-            b.tick(dt: 1 / 30)
+            b.frame(dt: 1 / 30)
             let img = r.snapshot(atTime: t, with: CGSize(width: 160, height: 100), antialiasingMode: .none)
             guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0 }
             let ctx = CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,

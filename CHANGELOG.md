@@ -2,6 +2,24 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
+## 1.1.1 — 2026-12-22
+
+Lyrics on time, and in every language.
+
+- **Fixed: lyrics that came late.** Many songs have two timings: one tapped in by a person, one worked out
+  by a program. Vesper always took the program's, which could be seconds late. It now compares every
+  timing of a song and takes the one that people agree on and that keeps time through the repeats.
+- **Fixed: missing openings.** A word or line sung before the first verse is no longer left out.
+- **Songs in other languages.** Japanese, Chinese and Thai lines light up word by word instead of all at
+  once. Arabic, Urdu and Hebrew are read, lit and set from the right, and Arabic and Hindi letters stay
+  joined, also in the ring round the flower. A second singer marked with wide brackets （ ） is found.
+- **Fixed: no lyrics after skipping quickly.** The lyrics service only answers so many questions at once;
+  Vesper now asks again when told to wait, instead of giving up on the song.
+- **More songs found:** when the singer's name is written another way ("비비" and "BIBI"), when several
+  artists are named together, and when the title or album has a plus sign in it.
+- **Only what is sung is shown:** no songwriter credits, "[Chorus]" labels or translations between the lines.
+- **Words keep better time** in songs where only the lines are timed: they follow each song's own pace.
+
 ## 1.1.0 — 2026-12-22
 
 The lyrics are drawn anew, and the glow now lands on the beat.
