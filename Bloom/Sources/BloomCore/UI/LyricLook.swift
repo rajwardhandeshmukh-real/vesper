@@ -51,6 +51,8 @@ struct LetterState: Equatable {
     var away: Double
     /// How far it has drifted up as it goes, in ems.
     var lift: Double
+    /// Its glow flaring as it goes (0 … 0.95), at its own brightness: not dimmed by the letter fading.
+    var flare: Double
 }
 
 /// How the lyrics look as they are sung. Everything is a function of the song's position, so it is
@@ -158,13 +160,16 @@ enum LyricLook {
             opacity: inAmount * (1 - away),
             blur: (1 - inAmount) * riseBlur + away * driftBlur,
             away: away,
-            lift: driftUp * away)
+            lift: driftUp * away,
+            flare: inAmount * flare(away))
     }
 
-    /// A going letter's glow flaring in the album colour, `away` of the way through going: nearly full
-    /// early on, gone by two thirds of the way.
+    /// A going letter's glow flaring in the album colour, `away` of the way through going: it comes up
+    /// quickly as the letter starts to go (`away` itself starts slowly), holds a moment, and is gone by
+    /// two thirds of the way.
     static func flare(_ away: Double) -> Double {
-        0.95 * sin(.pi * min(max(away, 0) * 1.5, 1))
+        let s = LyricStage.smooth
+        return 0.95 * s(away / 0.15) * (1 - s((away - 0.3) / (2.0 / 3 - 0.3)))
     }
 
     /// How much bigger a going letter grows as it melts into light.

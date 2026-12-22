@@ -883,11 +883,15 @@ struct SungTextRenderer: TextRenderer {
                 var c = ctx
                 c.opacity = st.opacity
                 if st.blur > 0.05 { c.addFilter(.blur(radius: st.blur * sc)) }
-                // Move and swell the letter about its middle.
-                c.translateBy(x: b.midX + st.spread * em, y: b.midY + st.dy * sc)
-                c.scaleBy(x: st.swell, y: st.swell)
+                // Move and swell the letter about its middle; going, it drifts up and grows.
+                c.translateBy(x: b.midX + st.spread * em, y: b.midY + st.dy * sc - st.lift * em)
+                let size = st.swell * LyricLook.grow(st.away)
+                c.scaleBy(x: size, y: size)
                 c.translateBy(x: -b.midX, y: -b.midY)
-                if pass == .glow, st.glow <= 0.01 || st.fill <= 0 { continue }
+                // Its glow while sung (as bright as the letter), and the flare as it goes, at its own
+                // brightness while the letter fades: only for letters the singer reached.
+                let glowing = max(st.glow * st.opacity, st.flare)
+                if pass == .glow, glowing <= 0.01 || st.fill <= 0 { continue }
                 if st.fill < 1, pass == .letters {
                     var dim = c
                     dim.opacity = st.opacity * LyricLook.dim
@@ -911,7 +915,11 @@ struct SungTextRenderer: TextRenderer {
                     }
                 }
                 if pass == .letters { lit.draw(run) }
-                else { Self.glowing(in: lit, glow: glow, amount: st.glow, pulse: pulse, em: em) { $0.draw(run) } }
+                else {
+                    var light = lit
+                    light.opacity = 1
+                    Self.glowing(in: light, glow: glow, amount: glowing, pulse: pulse, em: em) { $0.draw(run) }
+                }
             }
         }
     }

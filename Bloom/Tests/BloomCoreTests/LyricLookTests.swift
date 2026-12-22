@@ -218,7 +218,7 @@ import CoreGraphics
         #expect(after < sounding / 10)
     }
 
-    @Test func aSaidLineBreaksIntoGlowingDust() throws {
+    @Test func aSaidLineDriftsUpIntoLight() throws {
         let line = word("NO", loud: 1)                          // sung 10 to 10.5
         func frame(_ t: Double) throws -> (px: [UInt8], w: Int, h: Int) {
             try pixels(LyricLineView(line: line, time: t, exitAt: 13, spread: 0, scale: 1,
@@ -227,19 +227,28 @@ import CoreGraphics
                 .frame(width: 900, height: 400, alignment: .topLeading)
                 .background(Color.black))
         }
-        func red(_ r: (px: [UInt8], w: Int, h: Int)) -> [Int] {         // the row of every reddish pixel
-            stride(from: 0, to: r.px.count, by: 4).compactMap { i in
-                Int(r.px[i]) > 60 && Int(r.px[i]) > 2 * Int(r.px[i + 1]) + 20 ? i / 4 / r.w : nil
+        func reddish(_ r: (px: [UInt8], w: Int, h: Int)) -> Int {
+            var n = 0
+            for i in stride(from: 0, to: r.px.count, by: 4) {
+                let red = Int(r.px[i]), green = Int(r.px[i + 1])
+                if red > 60, red > 2 * green + 20 { n += 1 }
             }
+            return n
         }
-        let still = try frame(12.5)
-        let top = try #require(stride(from: 0, to: still.px.count, by: 4)
-            .first { still.px[$0] > 190 && still.px[$0 + 1] > 190 && still.px[$0 + 2] > 190 }) / 4 / still.w
-        #expect(red(still).count < 10)
-        // Halfway through going, the letters' dust glows in the album colour, most of it above them.
-        let dust = red(try frame(13.45))
-        #expect(dust.count > 60)
-        #expect(dust.filter { $0 < top }.count * 2 > dust.count)
+        func top(_ r: (px: [UInt8], w: Int, h: Int)) throws -> Int {       // the first row of the letters
+            try #require(stride(from: 0, to: r.px.count, by: 4)
+                .first { r.px[$0] > 120 && r.px[$0 + 1] > 120 && r.px[$0 + 2] > 120 }) / 4 / r.w
+        }
+        let still = try frame(12.5), going = try frame(13.3)
+        #expect(reddish(still) < 10)
+        // Early in going, the letters flare in the album colour as they drift up, about as brightly as
+        // a sung word glows, and for a while: not dimmed by the letters fading.
+        let sung = reddish(try pixels(LyricLineView(line: line, time: 10.3, exitAt: .infinity, spread: 0, scale: 1,
+                                                    colours: (Color(red: 1, green: 0, blue: 0), .blue), pulse: 0)
+            .padding(.top, 150).frame(width: 900, height: 400, alignment: .topLeading).background(Color.black)))
+        #expect(reddish(going) * 2 > sung)
+        for t in [13.2, 13.4] { #expect(reddish(try frame(t)) > 100, "flare at \(t)") }
+        #expect(try top(going) < top(still))
     }
 
     @Test func litDotsGlowInTheSameColour() throws {
