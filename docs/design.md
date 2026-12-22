@@ -169,8 +169,10 @@ when chosen in System Settings.
   reach swell and settle on a spring instead of jumping; the body's ripple advances frame by frame; the
   lunges towards the flower ease in and out over 1.5 s. A test flies them through beats and bursts and
   checks there are no jerks or snaps.
-- **Beat glow:** everything glows a little more than before (camera bloom 1.3, swelling to 2.2 on the
-  beat). On every beat the flower's words and the dragons' scales brighten and lift towards white, the
+- **Beat glow:** everything glows a little more than before (camera bloom 1.3, swelling to 2.4 on the
+  beat; the words themselves up to 2.35 times as bright). Even the softest beat gets 42% of that, so each
+  one can be seen. The stem and leaves take 72% of the lift: green looks far brighter than pink, and their
+  words would drown. On every beat the words brighten and lift towards white, the
   dragons' eyes and nostrils flare and the camera's bloom swells; on the first beat of each bar a band
   of light also sweeps up the flower and dragons in 0.75 s. Bar downbeats hit hardest, choruses harder.
   The burst, in the last second of every song, does all of it harder and makes the dragons surge.
@@ -210,16 +212,20 @@ when chosen in System Settings.
   zooming out climbs back out. ⌘R rides the next dragon.
 - **Stem** (`FlowerStem.swift`): each kind of flower stands on its own. The bloom leans the way the stem
   curves, and the neck bends into it, widening into a small cup that holds the petals. Every stem is a
-  tube of word rows that close up with no seam and wind slowly round it, thicker towards the ground, with
-  a joint at each leaf; a blush of the petals' colour runs down from the bloom. A light from the viewer's
+  tube of word rows that close up with no seam and wind slowly round it, slim under the bloom and twice as
+  thick at the ground (the letters keep their shape as it widens), swaying in a long S, with a joint at each
+  leaf; a blush of the petals' colour runs down from the bloom. A light from the viewer's
   upper left (the `tube` uniform) keeps it round-looking whichever way the flower has turned. Leaves are
   blades whose word rows run along the edge from stalk to tip and meet at a midrib that is itself one line
-  of the title, so the outline is always a clean line of words. They follow each other round by the golden
-  angle (pairs stand crosswise) and are rolled a little about the midrib, because the whole flower turns
+  of the title, so the outline is always a clean line of words; teeth only stretch the letters of that outermost line.
+  Veins of brighter words run out from the midrib, and one half catches more light. They follow each other round by the golden
+  angle (pairs stand crosswise) and are rolled about the midrib and curl further towards the tip, because the whole flower turns
   once a minute and a flat leaf seen from its edge is only a line. Rose: five toothed leaflets and hooked
   thorns. Peony: long fingers in threes. Lotus: round pads on stalks of their own. Dahlia: facing pairs.
   Ranunculus: cut like parsley. Anemone: a ruff under the bloom. Lily: slim blades up the whole stem.
-  Camellia: glossy ovals. Cosmos: threads, each a single line of the title. The sepals differ too (a lily
+  Camellia: glossy ovals. Cosmos: threads, each a single line of the title. Each also carries one closed bud
+  in the petals' colour, its words wound round it like furled petals, on a shoot that grows wherever there is
+  the most room between the leaves. The sepals differ too (a lily
   has none). The ring of lyrics is measured from the bloom alone, the dragons' path from everything.
   Pictures: `BloomPreview --stem outDir ["Title"] [kind …]`.
 - **Launch:** the app opens on a splash: the note-bloom mark and VESPER ("A FLOWER FOR EVERY SONG") in
@@ -290,7 +296,7 @@ when chosen in System Settings.
   download and install steps. The 3D is the app's own: `BloomPreview --webexport site/scene "Vesper"`
   writes the flower and dragons for "Vesper" (nodes, meshes, materials, word textures, the dragons'
   paths and clearance), and `site/js/vesper3d.js` ports the glow shader, backdrop, dragon swim, ride
-  camera, petal fall and fire. Design and plan: `docs/superpowers/`. The beat is steady at 84 bpm and
+  camera, petal fall and fire. The beat is steady at 84 bpm and
   the lyrics are made up; `story.js` draws them as the app does (`LyricLook`): letters rise in, words
   fill with light, loud words are bigger and held ones swell, a second voice sings smaller underneath,
   and a said line drifts up, flares once in the album's colour and melts into light as the next rises

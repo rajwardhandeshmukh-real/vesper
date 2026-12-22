@@ -78,6 +78,30 @@ import simd
         #expect(a[0].sources(for: .vertex)[0].data != other[0].sources(for: .vertex)[0].data)
     }
 
+    /// A closed bud in the petals' colour, below the bloom, close by the stem, and clear of the leaves.
+    @Test(arguments: FlowerKind.allCases) func aBudWaitsBesideTheBloom(_ kind: FlowerKind) throws {
+        var g = FlowerGenome.from(title: "Test Song")
+        g.forcedKind = kind
+        let pink = FlowerColors(palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
+        let f = FlowerNode(genome: g, colors: pink, words: Self.words)
+        let line = try #require(f.stemLine), plan = StemPlan.of(kind).bud
+        let tube = try #require(Self.greens(f).first { $0.materials.first === f.stemWords })
+        let p = Self.floats(tube, .vertex, 3), c = Self.floats(tube, .color, 4)
+        let join = line.point(plan.at), middle = join.y + plan.up + plan.length / 2
+        // Pink, at the bud's height, out where its shoot ends: not a thorn, not the blush under the petals.
+        let bud = p.indices.filter {
+            c[$0][0] > c[$0][1] * 2 && abs(p[$0][1] - middle) < plan.length * 0.75
+                && hypot(p[$0][0] - join.x, p[$0][2] - join.z) > plan.out - plan.radius * 1.6
+        }.map { SIMD3(p[$0][0], p[$0][1], p[$0][2]) }
+        #expect(bud.count > 200)
+        let centre = bud.reduce(SIMD3<Float>.zero, +) / Float(max(bud.count, 1))
+        #expect(centre.y < -0.4)
+        #expect(simd_length(SIMD2(centre.x, centre.z)) < 1)
+        let leaves = try #require(Self.greens(f).first { $0.materials.first !== f.stemWords })
+        let inside = Self.floats(leaves, .vertex, 3).filter { simd_distance(SIMD3($0[0], $0[1], $0[2]), centre) < plan.radius * 0.7 }
+        #expect(inside.isEmpty)
+    }
+
     /// The lyrics' ring hugs the petals, not the leaves under them.
     @Test(arguments: FlowerKind.allCases) func leavesLeaveTheLyricRingAlone(_ kind: FlowerKind) {
         let f = Self.flower(kind)

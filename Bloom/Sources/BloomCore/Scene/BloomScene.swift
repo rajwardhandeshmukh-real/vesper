@@ -517,7 +517,11 @@ public final class BloomScene {
     // MARK: Music
 
     /// How brightly everything glows: the camera's bloom, and how much more on the beat.
-    static let bloomBase: CGFloat = 1.3, bloomBeat: CGFloat = 0.9
+    static let bloomBase: CGFloat = 1.3, bloomBeat: CGFloat = 1.1
+    /// How much brighter the words themselves get on a beat, and how much of that even the softest beat has.
+    static let beatGain: Float = 1.35, softestBeat: Float = 0.42
+    /// How hard a beat of this strength (0…1) lights everything up.
+    static func kick(_ strength: Float) -> Float { softestBeat + (1 - softestBeat) * min(max(strength, 0), 1) }
     /// How the glow follows a beat: it swells towards the beat's kick, per second (a quick swell when
     /// the beats are sure, a soft one when they are a guess), while the kick fades.
     private var glowRise: Float { 12 + 18 * sure }
@@ -612,7 +616,7 @@ public final class BloomScene {
             while true {
                 let i = nextBeat, at = beatTime(i, r)
                 let st = i < r.strengths.count ? r.strengths[i] : topStrength * Rhythm.accent(i, downbeat: r.downbeat)
-                let lead = glowPeak(kick: min(1, max(kick, 0.3 + 0.7 * min(max(st, 0), 1))), dt: dt)
+                let lead = glowPeak(kick: min(1, max(kick, Self.kick(st))), dt: dt)
                 guard at <= now + lead + Double(dt) / 2 else { break }
                 nextBeat += 1
                 guard now - at < 0.2 else { continue }
@@ -628,7 +632,7 @@ public final class BloomScene {
     private func applyBeat(_ strength: Float, bar: Bool) {
         beatsPlayed += 1
         let st = min(max(strength, 0), 1)
-        kick = min(1, max(kick, 0.3 + 0.7 * st))            // every beat: a glow
+        kick = min(1, max(kick, Self.kick(st)))             // every beat: a glow
         if bar {                                            // once a bar: light sweeps up, a ripple spreads
             waveStart = time
             waveStrength = 0.6 + 0.4 * st
@@ -831,7 +835,7 @@ public final class BloomScene {
         // the camera's bloom swell with it.
         pulse += (kick - pulse) * min(dt * glowRise, 1)
         kick -= kick * min(dt * Self.kickFade, 1)
-        let glow = pulse * 1.1
+        let glow = pulse * Self.beatGain
         flow += dt * (0.12 + 0.7 * pulse)
         applyBackdrop(beat: pulse)
         cameraNode.camera?.bloomIntensity = Self.bloomBase + Self.bloomBeat * CGFloat(pulse)

@@ -24,34 +24,51 @@ struct StemPlan {
     var thorns: Int = 0
     var tint: SIMD3<Float>         // this kind's green
 
+    /// A bud still closed, on a shoot of its own: where the shoot leaves the stem, how far out and up it
+    /// goes, and how big the bud is.
+    struct Bud { var at: Float, out: Float, up: Float, radius: Float, length: Float, sepals: Int }
+    var bud: Bud {
+        switch leaves {
+        case .rose: Bud(at: 1.3, out: 0.42, up: 0.36, radius: 0.088, length: 0.28, sepals: 5)
+        case .peony: Bud(at: 1.42, out: 0.46, up: 0.36, radius: 0.11, length: 0.2, sepals: 4)
+        case .lotus: Bud(at: 1.02, out: 0.48, up: 0, radius: 0.118, length: 0.38, sepals: 0)
+        case .dahlia: Bud(at: 1.4, out: 0.46, up: 0.38, radius: 0.094, length: 0.17, sepals: 6)
+        case .ranunculus: Bud(at: 1.2, out: 0.4, up: 0.36, radius: 0.086, length: 0.155, sepals: 5)
+        case .anemone: Bud(at: 1.2, out: 0.46, up: 0, radius: 0.082, length: 0.2, sepals: 0)
+        case .lily: Bud(at: 0.86, out: 0.36, up: 0.2, radius: 0.052, length: 0.38, sepals: 0)
+        case .camellia: Bud(at: 1.12, out: 0.34, up: 0.28, radius: 0.09, length: 0.19, sepals: 5)
+        case .cosmos: Bud(at: 1.2, out: 0.4, up: 0.46, radius: 0.064, length: 0.125, sepals: 7)
+        }
+    }
+
     static func of(_ kind: FlowerKind) -> StemPlan {
         switch kind {
         case .rose:
-            StemPlan(leaves: .rose, radius: 0.03, swell: 0.012, cup: 0.064, cupLength: 0.12, neck: 0.42, blush: 0.3,
+            StemPlan(leaves: .rose, radius: 0.027, swell: 0.034, cup: 0.064, cupLength: 0.12, neck: 0.42, blush: 0.3,
                      thorns: 13, tint: SIMD3(0.26, 0.9, 0.56))
         case .peony:
-            StemPlan(leaves: .peony, radius: 0.034, swell: 0.012, cup: 0.075, cupLength: 0.1, neck: 0.5, blush: 0.35,
+            StemPlan(leaves: .peony, radius: 0.03, swell: 0.034, cup: 0.075, cupLength: 0.1, neck: 0.5, blush: 0.35,
                      tint: SIMD3(0.24, 0.88, 0.5))
         case .lotus:
-            StemPlan(leaves: .lotus, radius: 0.036, swell: 0.008, cup: 0.07, cupLength: 0.16, neck: 0.6, blush: 0.45,
+            StemPlan(leaves: .lotus, radius: 0.031, swell: 0.026, cup: 0.07, cupLength: 0.16, neck: 0.6, blush: 0.45,
                      tint: SIMD3(0.3, 0.92, 0.66))
         case .dahlia:
-            StemPlan(leaves: .dahlia, radius: 0.031, swell: 0.012, cup: 0.07, cupLength: 0.08, neck: 0.34, blush: 0.5,
+            StemPlan(leaves: .dahlia, radius: 0.028, swell: 0.032, cup: 0.07, cupLength: 0.08, neck: 0.34, blush: 0.5,
                      tint: SIMD3(0.24, 0.86, 0.46))
         case .ranunculus:
-            StemPlan(leaves: .ranunculus, radius: 0.025, swell: 0.01, cup: 0.05, cupLength: 0.08, neck: 0.46, blush: 0.15,
+            StemPlan(leaves: .ranunculus, radius: 0.024, swell: 0.026, cup: 0.05, cupLength: 0.08, neck: 0.46, blush: 0.15,
                      tint: SIMD3(0.4, 0.95, 0.5))
         case .anemone:
-            StemPlan(leaves: .anemone, radius: 0.027, swell: 0.01, cup: 0.04, cupLength: 0.1, neck: 0.55, blush: 0.5,
+            StemPlan(leaves: .anemone, radius: 0.025, swell: 0.026, cup: 0.04, cupLength: 0.1, neck: 0.55, blush: 0.5,
                      tint: SIMD3(0.36, 0.92, 0.54))
         case .lily:
-            StemPlan(leaves: .lily, radius: 0.032, swell: 0.012, cup: 0.05, cupLength: 0.2, neck: 0.36, blush: 0.75,
+            StemPlan(leaves: .lily, radius: 0.03, swell: 0.032, cup: 0.05, cupLength: 0.2, neck: 0.36, blush: 0.75,
                      tint: SIMD3(0.34, 0.95, 0.46))
         case .camellia:
-            StemPlan(leaves: .camellia, radius: 0.031, swell: 0.016, cup: 0.066, cupLength: 0.09, neck: 0.36, blush: 0.15,
+            StemPlan(leaves: .camellia, radius: 0.028, swell: 0.036, cup: 0.066, cupLength: 0.09, neck: 0.36, blush: 0.15,
                      tint: SIMD3(0.18, 0.84, 0.52))
         case .cosmos:
-            StemPlan(leaves: .cosmos, radius: 0.022, swell: 0.008, cup: 0.055, cupLength: 0.07, neck: 0.5, blush: 0.3,
+            StemPlan(leaves: .cosmos, radius: 0.021, swell: 0.022, cup: 0.055, cupLength: 0.07, neck: 0.5, blush: 0.3,
                      tint: SIMD3(0.42, 0.95, 0.52))
         }
     }
@@ -73,7 +90,9 @@ struct StemLine {
         for i in 0...Self.steps {
             let s = Float(i) * ds
             var side = lean * cos(.pi * 1.2 * s / Self.length)
-            var nod = tilt * exp(-pow(s / neck, 1.5)) + 0.08 * sin(s * 1.9) * smoothstep(0.3, 1, s)
+            var nod = tilt * exp(-pow(s / neck, 1.5)) + 0.1 * sin(s * 1.9) * smoothstep(0.3, 1, s)
+            // Under the neck it sways out and back: a long, easy S.
+            side += (lean < 0 ? -1 : 1) * 0.15 * sin(s * 2.3) * smoothstep(0.15, 0.8, s)
             // Stems step away from each leaf they grow.
             for n in nodes {
                 let step = 0.05 * (smoothstep(n.at - 0.08, n.at + 0.08, s) - smoothstep(n.at + 0.1, n.at + 0.62, s))
@@ -104,21 +123,23 @@ private struct Greenery {
     var tubes = MeshBuilder()
     var blades = MeshBuilder()
     var rng: SplitMix64
-    let tint: SIMD3<Float>
+    var tint: SIMD3<Float>
+    /// The petals' colour, which comes through at the tips of the leaves.
+    var blush = SIMD3<Float>(repeating: 0), tips: Float = 0
     static let row = FlowerNode.lineHeight
     static let k = 1 / (FlowerNode.lineHeight * Float(WordTexture.rows))
 
     /// A round stalk. Its rows of words always close up with no seam, and wind slowly round it. `small`: how
     /// much smaller than usual the words are, so that a tiny part still looks solid.
     mutating func stalk(_ path: [SIMD3<Float>], radius: (Float) -> Float, sides: Int = 10, twist: Float = 0.9, small: Float = 1,
-                        color: @escaping (Float) -> SIMD3<Float>) {
+                        shade: ((Float, SIMD3<Float>) -> SIMD3<Float>)? = nil, color: @escaping (Float) -> SIMD3<Float>) {
         let mean = (0...8).reduce(Float(0)) { $0 + radius(Float($1) / 8) } / 9
         let rows = max((2 * .pi * mean / (Self.row * small)).rounded(), 2)
         let around = Float(Int(rng.range(0, 40)))
         tubes.tube(path: path, sides: sides, radius: radius, color: { _ in .zero }, alongScale: Self.k / small,
                    aroundRepeat: rows / Float(WordTexture.rows), alongOffset: rng.range(0, 1),
-                   aroundOffset: around / Float(WordTexture.rows), twist: twist * Self.k * 0.25,
-                   shade: { s, _ in lin(color(s)) })
+                   aroundOffset: around / Float(WordTexture.rows), twist: twist * Self.k * 0.25, even: true,
+                   shade: { s, d in lin(shade?(s, d) ?? color(s)) })
     }
 
     /// A line that sets off along `dir` and is pulled over by its own weight.
@@ -147,9 +168,11 @@ private struct Greenery {
         var base: Float = 0.6          // how quickly it opens out at the stalk
         var tip: Float = 0.8           // 1 and more: a long point … 0.4 round
         var teeth: Int = 0
-        var bite: Float = 0.14         // how deep the teeth are
-        var fold: Float = 0.22         // the halves rise from the midrib by this angle
+        var bite: Float = 0.14         // how far the teeth stand out
+        var fold: Float = 0.32         // the halves rise from the midrib by this angle
         var wave: Float = 0
+        var curl: Float = 0.45         // how far the leaf turns about its own midrib, from stalk to tip
+        var veins: Float = 5
         var rib = true                 // a line of words along the middle
 
         /// Half-width at u (0 stalk … 1 tip), as a share of the widest.
@@ -157,29 +180,36 @@ private struct Greenery {
             guard u > 0, u < 1 else { return 0 }
             let peak = base / (base + tip)
             let most = pow(peak, base) * pow(1 - peak, tip)
-            var w = pow(u, base) * pow(1 - u, tip) / most
-            if teeth > 0 { w *= 1 - bite * (1 - simd_fract(u * Float(teeth))) * smoothstep(0.05, 0.2, u) }
-            return w
+            return pow(u, base) * pow(1 - u, tip) / most
+        }
+        /// How far the edge stands out in a tooth there: each one points to the tip.
+        func tooth(_ u: Float) -> Float {
+            guard teeth > 0 else { return 0 }
+            return bite * simd_fract(u * Float(teeth)) * smoothstep(0.05, 0.2, u) * (1 - smoothstep(0.86, 1, u))
         }
     }
 
     /// One leaf blade along a line: rows of words run along its edge from the stalk to the tip and meet at
-    /// the midrib, so the outline is always one clean, bright line of words.
+    /// the midrib, so the outline is always one clean, bright line of words. Teeth only stretch the letters
+    /// of that outermost line; the rows inside run smoothly past them.
     mutating func blade(_ path: [SIMD3<Float>], face n0: SIMD3<Float>, _ sh: Shape, tone: Float = 1) {
         let n = path.count - 1
         guard n >= 2 else { return }
         var t: [SIMD3<Float>] = [], up: [SIMD3<Float>] = []
         var face = n0
+        let curl = (rng.unit() < 0.5 ? -1 : 1) * sh.curl / Float(n)
         for i in 0...n {
             let d = simd_normalize(path[min(i + 1, n)] - path[max(i - 1, 0)])
             face = simd_normalize(face - d * simd_dot(face, d))
+            if i > 0 { face = simd_quatf(angle: curl, axis: d).act(face) }
             t.append(d); up.append(face)
         }
         let slide = rng.range(0, 1), wavePhase = rng.range(0, 6.28), line = Float(Int(rng.range(0, 40))) / Float(WordTexture.rows)
-        let across: [Float] = [0, 0.08, 0.5, 0.86, 1]
+        let across: [Float] = [0, 0.08, 0.32, 0.58, 0.84, 1]
         let fc = cos(sh.fold), fs = sin(sh.fold)
         for half: Float in [1, -1] {
             let base = blades.vertexCount
+            let light: Float = half > 0 ? 1.12 : 0.82            // one half catches the light
             var edge: Float = 0, mid: Float = 0, last = path[0]
             for i in 0...n {
                 let u = Float(i) / Float(n), w = sh.width * sh.outline(u)
@@ -192,13 +222,18 @@ private struct Greenery {
                 if i > 0 { edge += simd_distance(e, last); mid += simd_distance(path[i], path[i - 1]) }
                 last = e
                 let normal = simd_normalize(rise * fc - side * fs)
+                let jut = sh.width * sh.tooth(u) * min(sh.outline(u) * 1.4, 1)
                 for a in across {
                     let x = (mid + (edge - mid) * a) * Greenery.k + slide
                     let y = half * w * (1 - a) * Greenery.k
-                    let rim = smoothstep(0.55, 1, a), rib = 1 - smoothstep(0, 0.4, a)
-                    var c = tint * (0.62 + 0.38 * u + 0.25 * rib) * tone
-                    c = mixc(c, mixc(tint, SIMD3(0.9, 1, 0.85), 0.38) * 1.35 * tone, rim * 0.8)
-                    blades.vertex(at(a), normal, lin(c), SIMD2(x, y + line))
+                    let rim = smoothstep(0.6, 1, a), rib = 1 - smoothstep(0, 0.4, a)
+                    // Veins run from the midrib out towards the tip.
+                    let vein = sh.veins > 0 ? pow(abs(cos(.pi * (u * sh.veins - a * 0.8))), 6) * (1 - rib) : 0
+                    var c = tint * (0.5 + 0.3 * u + 0.3 * rib + 0.42 * vein) * light * tone
+                    c = mixc(c, mixc(tint, SIMD3(0.9, 1, 0.85), 0.36) * 1.24 * tone, rim * 0.8)
+                    c = mixc(c, blush * 1.1 * tone, tips * smoothstep(0.55, 1, u) * smoothstep(0.3, 1, a))
+                    let p = a == 1 ? e + (side * fc + rise * fs + t[i] * 0.6) * jut : at(a)
+                    blades.vertex(p, normal, lin(c), SIMD2(x, y + line))
                 }
             }
             let m = UInt32(across.count)
@@ -240,10 +275,10 @@ extension FlowerNode {
     /// window; the others are for riding a dragon and for zooming.
     private static func nodes(_ form: StemPlan.Leaves, _ rng: inout SplitMix64) -> [(at: Float, az: Float)] {
         let (spots, turn): ([Float], Float) = switch form {
-        case .rose: ([0.8, 1.2, 1.62, 2.1, 2.7], 2.399963)
-        case .peony: ([0.88, 1.34, 1.84, 2.5], 2.399963)
-        case .dahlia: ([0.9, 1.42, 1.95, 2.6], .pi / 2)
-        case .ranunculus: ([0.76, 1.12, 1.52, 1.98, 2.6], 2.399963)
+        case .rose: ([0.74, 1.08, 1.44, 1.84, 2.3, 2.8], 2.399963)
+        case .peony: ([0.86, 1.26, 1.7, 2.2, 2.75], 2.399963)
+        case .dahlia: ([0.88, 1.34, 1.84, 2.4], .pi / 2)
+        case .ranunculus: ([0.72, 1.02, 1.36, 1.74, 2.2, 2.75], 2.399963)
         case .camellia: ([0.66, 0.93, 1.22, 1.54, 1.9, 2.35, 2.85], 2.399963)
         case .cosmos: ([1.0, 1.42, 1.9, 2.5], .pi / 2)
         case .lotus, .anemone, .lily: ([], 0)
@@ -260,21 +295,25 @@ extension FlowerNode {
         let pairs = sp.leaves == .dahlia || sp.leaves == .cosmos
         let line = StemLine(tilt: plan.headTilt, lean: lean, neck: sp.neck, nodes: pairs ? [] : nodes)
         stemLine = line
-        var g = Greenery(rng: rng, tint: sp.tint)
+        var g = Greenery(rng: rng, tint: sp.tint, blush: blush, tips: 0.45 * sp.blush)
         let tint = sp.tint, blush = self.blush, end = StemLine.length
+        /// Young and fresh under the bloom, deeper towards the ground.
+        func green(_ s: Float) -> SIMD3<Float> {
+            mixc(mixc(tint, SIMD3(0.62, 1, 0.42), 0.3), tint * SIMD3(0.8, 0.92, 0.98), smoothstep(0.3, 2.1, s))
+        }
 
         // The stem: thicker towards the ground, with a joint at every leaf.
         func radius(_ s: Float) -> Float {
-            var r = sp.radius + sp.swell * smoothstep(0.2, end, s)
-            for n in nodes { r += 0.007 * exp(-pow((s - n.at) / 0.035, 2)) }
+            var r = sp.radius + sp.swell * pow(min(max(s / end, 0), 1), 1.15)
+            for n in nodes { r += (0.005 + 0.12 * r) * exp(-pow((s - n.at) / 0.045, 2)) }
             return r
         }
         func color(_ s: Float) -> SIMD3<Float> {
-            let green = tint * (1 - 0.45 * smoothstep(1.7, end, s))
-            return mixc(green, blush, sp.blush * (1 - smoothstep(0.02, 0.6, s)))
+            let c = green(s) * (1 - 0.45 * smoothstep(1.7, end, s))
+            return mixc(c, blush, sp.blush * (1 - smoothstep(0.02, 0.6, s))) * 1.14
         }
         let top = sp.cupLength * 0.75
-        g.stalk(line.path(from: top, to: end, steps: 150), radius: { radius(top + $0 * (end - top)) }, sides: 16) {
+        g.stalk(line.path(from: top, to: end, steps: 150), radius: { radius(top + $0 * (end - top)) }, sides: 20, small: 0.82) {
             color(top + $0 * (end - top))
         }
         // The cup that holds the petals: a hip that narrows into the neck.
@@ -299,19 +338,88 @@ extension FlowerNode {
             }
         }
 
+        for n in nodes {
+            g.tint = green(n.at)
+            let r = radius(n.at)
+            switch sp.leaves {
+            case .rose: roseLeaf(&g, line, n, r)
+            case .peony: peonyLeaf(&g, line, n, r)
+            case .dahlia: for half: Float in [0, .pi] { dahliaLeaf(&g, line, (n.at, n.az + half), r) }
+            case .ranunculus: cutLeaf(&g, line, n, r)
+            case .camellia: camelliaLeaf(&g, line, n, r)
+            case .cosmos: for half: Float in [0, .pi] { cosmosLeaf(&g, line, (n.at, n.az + half), r) }
+            case .lotus, .anemone, .lily: break
+            }
+        }
+        g.tint = tint
         switch sp.leaves {
-        case .rose: for n in nodes { roseLeaf(&g, line, n, radius(n.at)) }
-        case .peony: for n in nodes { peonyLeaf(&g, line, n, radius(n.at)) }
         case .lotus: lotusPads(&g, line)
-        case .dahlia: for n in nodes { for half: Float in [0, .pi] { dahliaLeaf(&g, line, (n.at, n.az + half), radius(n.at)) } }
-        case .ranunculus: for n in nodes { cutLeaf(&g, line, n, radius(n.at)) }
         case .anemone: anemoneLeaves(&g, line)
         case .lily: lilyLeaves(&g, line, radius)
-        case .camellia: for n in nodes { camelliaLeaf(&g, line, n, radius(n.at)) }
-        case .cosmos: for n in nodes { for half: Float in [0, .pi] { cosmosLeaf(&g, line, (n.at, n.az + half), radius(n.at)) } }
+        default: break
         }
+        // The bud grows where it has the most room between the leaves.
+        let foliage = stride(from: 0, to: g.blades.pos.count, by: 9).map { SIMD3(g.blades.pos[$0], g.blades.pos[$0 + 1], g.blades.pos[$0 + 2]) }
+        let join = line.point(sp.bud.at)
+        var budAz: Float = 0, most: Float = -1
+        for i in 0..<48 {
+            let az = Float(i) / 48 * 2 * .pi
+            let spots = [Float(0.1), 0.5, 1].map { join + SIMD3(sin(az) * sp.bud.out, sp.bud.up + sp.bud.length * $0, cos(az) * sp.bud.out) }
+            let room = foliage.reduce(Float(9)) { m, p in min(m, spots.map { simd_distance_squared($0, p) }.min()!) }
+            if room > most { (budAz, most) = (az, room) }
+        }
+        g.tint = green(sp.bud.at - sp.bud.up)
+        bud(&g, line, sp.bud, az: budAz, from: radius(sp.bud.at))
         addChildNode(SCNNode(geometry: g.tubes.geometry(stemWords)))
-        if !g.blades.pos.isEmpty { addChildNode(SCNNode(geometry: g.blades.geometry(words))) }
+        if !g.blades.pos.isEmpty { addChildNode(SCNNode(geometry: g.blades.geometry(leafWords))) }
+    }
+
+    // MARK: The bud
+
+    /// A shoot with a closed bud: the title's words wind round it as its petals would, and small green
+    /// leaves still hold it.
+    private func bud(_ g: inout Greenery, _ line: StemLine, _ b: StemPlan.Bud, az: Float, from r: Float) {
+        let out = SIMD3<Float>(sin(az), 0, cos(az)), green = g.tint, blush = self.blush
+        let join = line.point(b.at)
+        // Off the stem, or up from the ground beside it.
+        let tip = join + out * b.out + SIMD3(0, b.up, 0)
+        let foot = b.up > 0 ? join : line.point(StemLine.length) + out * 0.1
+        let bend = b.up > 0 ? join + out * b.out * 0.8 + SIMD3(0, b.up * 0.15, 0) : SIMD3(foot.x, tip.y - 0.5, foot.z) + out * b.out * 0.9
+        let steps = b.up > 0 ? 20 : 40
+        let shoot: [SIMD3<Float>] = (0...steps).map { i in
+            let u = Float(i) / Float(steps), v = 1 - u
+            return foot * (v * v) + bend * (2 * v * u) + tip * (u * u)
+        }
+        let thin = b.up > 0 ? min(0.017, r * 0.55) : 0.019
+        g.stalk(shoot, radius: { thin * (0.85 + 0.9 * exp(-$0 / 0.1)) }, sides: 8, twist: 0, small: 0.7) { mixc(green, blush, 0.3 * $0) }
+
+        let axis = simd_normalize(tip - shoot[steps - 2])
+        let side = simd_normalize(simd_cross(axis, simd_normalize(out + SIMD3(0, 0.01, 0)))), front = simd_cross(side, axis)
+        /// Its outline: round below, drawn out to a point.
+        func girth(_ u: Float) -> Float {
+            let e = pow(min(max(u, 0), 1) + 0.03, 0.55) * pow(max(1 - u, 0), 0.62)
+            return max(b.radius * e / 0.595, 0.004)
+        }
+        let deep = colors.deepBand.simd, pale = mixc(blush, SIMD3(1, 0.95, 0.98), 0.5)
+        let phase = g.rng.range(0, 6.28)
+        let core = (0...22).map { tip + axis * (b.length * (Float($0) / 22 - 0.03)) }
+        g.stalk(core, radius: girth, sides: 20, twist: 3.4, small: 0.8, shade: { u, d in
+            // Three petals wrapped round each other: each one's edge is a pale line winding up to the point.
+            let round = atan2(simd_dot(d, side), simd_dot(d, front)) + u * 3.6 + phase
+            let edge = pow(0.5 + 0.5 * cos(round * 3), 5)
+            return mixc(mixc(deep, blush, 0.6 + 0.4 * u) * 1.5, pale * 1.8, 0.85 * edge)
+        }) { _ in blush }
+
+        for i in 0..<b.sepals {
+            let a = (Float(i) + g.rng.range(-0.1, 0.1)) / Float(b.sepals) * 2 * .pi
+            let around = side * cos(a) + front * sin(a), reach = g.rng.range(0.6, 0.8)
+            let path: [SIMD3<Float>] = (0...12).map { j in
+                let u = Float(j) / 12
+                // Up along the bud, letting go of it near the tip.
+                return tip + axis * (b.length * (reach * u - 0.04)) + around * (girth(reach * u) * smoothstep(-0.2, 0.25, u) + 0.004 + 0.045 * pow(u, 4))
+            }
+            g.blade(path, face: around, .init(width: 0.26 * b.radius + 0.008, base: 0.35, tip: 0.8, fold: -0.25, curl: 0, veins: 0, rib: false))
+        }
     }
 
     // MARK: Leaves
@@ -323,7 +431,7 @@ extension FlowerNode {
 
     /// A leaf's stalk, from inside the stem outwards: broad where it joins, so it grows out of the stem.
     private func leafStalk(_ g: inout Greenery, _ line: StemLine, _ n: (at: Float, az: Float), _ r: Float, dir: SIMD3<Float>,
-                           length: Float, droop: Float, thickness: Float = 0.013) -> (end: SIMD3<Float>, dir: SIMD3<Float>, path: [SIMD3<Float>]) {
+                           length: Float, droop: Float, thickness: Float = 0.018) -> (end: SIMD3<Float>, dir: SIMD3<Float>, path: [SIMD3<Float>]) {
         let up = line.up(n.at)
         // It leaves close along the stem and then swings out.
         let start = line.point(n.at)
@@ -337,7 +445,7 @@ extension FlowerNode {
             path.append(at)
         }
         let green = g.tint, blush = self.blush
-        g.stalk(path, radius: { thickness * (0.75 + 1.3 * exp(-$0 / 0.12)) }, sides: 8, twist: 0) {
+        g.stalk(path, radius: { thickness * (0.75 + 1.1 * exp(-$0 / 0.14)) }, sides: 8, twist: 0, small: 0.66) {
             mixc(green * 0.95, blush, 0.25 * (1 - smoothstep(0, 0.5, $0)))
         }
         return (at, d, path)
@@ -353,21 +461,21 @@ extension FlowerNode {
 
     /// Five toothed leaflets: two pairs along the stalk and the largest at its end.
     private func roseLeaf(_ g: inout Greenery, _ line: StemLine, _ n: (at: Float, az: Float), _ r: Float) {
-        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.95), length: 0.42, droop: 0.5)
+        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.95), length: 0.4, droop: 0.5)
         let face = Greenery.face(st.dir, roll: g.roll())
         func shape(_ w: Float) -> Greenery.Shape { .init(width: w, base: 0.62, tip: 0.72, teeth: 9, wave: 0.005) }
-        leaflet(&g, st.end, along: st.dir, face: face, angle: 0, length: 0.36, droop: 0.6, shape(0.12), steps: 36)
-        for (u, len, w): (Int, Float, Float) in [(10, 0.27, 0.092), (6, 0.21, 0.07)] {
+        leaflet(&g, st.end, along: st.dir, face: face, angle: 0, length: 0.42, droop: 0.9, shape(0.145), steps: 36)
+        for (u, len, w): (Int, Float, Float) in [(11, 0.32, 0.11), (6, 0.25, 0.084)] {
             for s: Float in [1, -1] {
                 leaflet(&g, st.path[u], along: st.dir, face: face, angle: s * g.rng.range(0.95, 1.15), length: len,
-                        droop: 0.35, shape(w), steps: 36, tone: 0.92)
+                        droop: 0.6, shape(w), steps: 36, tone: 0.92)
             }
         }
     }
 
     /// Long fingers in threes, dark and smooth.
     private func peonyLeaf(_ g: inout Greenery, _ line: StemLine, _ n: (at: Float, az: Float), _ r: Float) {
-        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.85), length: 0.26, droop: 0.4, thickness: 0.013)
+        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.85), length: 0.26, droop: 0.4, thickness: 0.019)
         let face = Greenery.face(st.dir, roll: g.roll())
         func fingers(_ p: SIMD3<Float>, _ d: SIMD3<Float>, _ size: Float) {
             for a: Float in [0, 0.62, -0.62] {
@@ -376,13 +484,13 @@ extension FlowerNode {
                         .init(width: 0.18 * long, base: 0.75, tip: 1, wave: 0.006), steps: 20)
             }
         }
-        fingers(st.end, st.dir, 0.46)
+        fingers(st.end, st.dir, 0.5)
         for s: Float in [1, -1] {
             let d = simd_quatf(angle: s * 0.95, axis: face).act(st.dir)
             let arm = Greenery.arch(from: st.path[9], d, length: 0.1, droop: 0.1, steps: 5)
             let green = g.tint
-            g.stalk(arm, radius: { _ in 0.008 }, sides: 6, twist: 0) { _ in green * 0.9 }
-            fingers(arm.last!, d, 0.33)
+            g.stalk(arm, radius: { _ in 0.011 }, sides: 6, twist: 0, small: 0.66) { _ in green * 0.9 }
+            fingers(arm.last!, d, 0.36)
         }
     }
 
@@ -391,7 +499,7 @@ extension FlowerNode {
     private func lotusPads(_ g: inout Greenery, _ line: StemLine) {
         let green = g.tint
         let first = g.rng.range(0, 2 * .pi)
-        for (i, (s, off, R)) in ([(1.02, 0.5, 0.3), (1.42, 0.46, 0.25), (1.8, 0.5, 0.31), (2.4, 0.4, 0.24)] as [(Float, Float, Float)]).enumerated() {
+        for (i, (s, off, R)) in ([(1.06, 0.54, 0.34), (1.44, 0.48, 0.28), (1.8, 0.52, 0.34), (2.4, 0.42, 0.26)] as [(Float, Float, Float)]).enumerated() {
             let az = first + Float(i) * 2.399963
             let out = SIMD3<Float>(sin(az), 0, cos(az)), beside = SIMD3<Float>(cos(az), 0, -sin(az))
             let at = line.point(s), centre = SIMD3(at.x, at.y, at.z) + out * off
@@ -403,7 +511,7 @@ extension FlowerNode {
                 let a = foot, b = foot + out * off * 0.6 + SIMD3(0, 1, 0), c = centre - axis * 0.42
                 return a * (v * v * v) + b * (3 * v * v * u) + c * (3 * v * u * u) + centre * (u * u * u)
             }
-            g.stalk(path, radius: { 0.021 - 0.005 * $0 }, sides: 10) { green * (0.6 + 0.4 * $0) }
+            g.stalk(path, radius: { 0.025 - 0.007 * $0 }, sides: 10, small: 0.8) { green * (0.6 + 0.4 * $0) }
             let x = simd_normalize(simd_cross(axis, out)), z = simd_cross(x, axis)
             let phase = g.rng.range(0, 6.28), slide = g.rng.range(0, 1)
             func edge(_ th: Float) -> Float { R * (1 + 0.025 * sin(th * 5 + phase) + 0.02 * sin(th * 8 + phase * 2)) }
@@ -425,19 +533,19 @@ extension FlowerNode {
 
     /// Three broad leaflets; two such leaves face each other at every joint.
     private func dahliaLeaf(_ g: inout Greenery, _ line: StemLine, _ n: (at: Float, az: Float), _ r: Float) {
-        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.9), length: 0.24, droop: 0.4, thickness: 0.012)
+        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.9), length: 0.24, droop: 0.4, thickness: 0.018)
         let face = Greenery.face(st.dir, roll: g.roll())
         func shape(_ w: Float) -> Greenery.Shape { .init(width: w, base: 0.6, tip: 0.8, teeth: 7, bite: 0.18) }
-        leaflet(&g, st.end, along: st.dir, face: face, angle: 0, length: 0.42, droop: 0.65, shape(0.13), steps: 28)
+        leaflet(&g, st.end, along: st.dir, face: face, angle: 0, length: 0.46, droop: 0.9, shape(0.15), steps: 28)
         for s: Float in [1, -1] {
-            leaflet(&g, st.path[11], along: st.dir, face: face, angle: s * 0.95, length: 0.25, droop: 0.4, shape(0.078), steps: 28, tone: 0.92)
+            leaflet(&g, st.path[11], along: st.dir, face: face, angle: s * 0.95, length: 0.29, droop: 0.6, shape(0.095), steps: 28, tone: 0.92)
         }
     }
 
     /// Cut deep, like parsley.
     private func cutLeaf(_ g: inout Greenery, _ line: StemLine, _ n: (at: Float, az: Float), _ r: Float) {
-        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.8), length: 0.2, droop: 0.35, thickness: 0.009)
-        lobes(&g, st.end, st.dir, face: Greenery.face(st.dir, roll: g.roll()), reach: 0.34)
+        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: 0.8), length: 0.22, droop: 0.35, thickness: 0.015)
+        lobes(&g, st.end, st.dir, face: Greenery.face(st.dir, roll: g.roll()), reach: 0.42)
     }
 
     /// Three lobes spread like a hand, each with two smaller ones of its own.
@@ -446,10 +554,10 @@ extension FlowerNode {
             let long = reach * (i == 0 ? 1 : 0.8)
             let way = simd_quatf(angle: Float(i) * spread + g.rng.range(-0.06, 0.06), axis: face).act(d)
             let path = Greenery.arch(from: p, way, length: long, droop: 0.5, steps: 18)
-            g.blade(path, face: face, .init(width: 0.17 * long, base: 0.95, tip: 0.7, fold: 0.15))
+            g.blade(path, face: face, .init(width: 0.19 * long, base: 0.95, tip: 0.7, fold: 0.22, curl: 0.3, veins: 3))
             for s: Float in [1, -1] {
                 leaflet(&g, path[7], along: simd_normalize(path[8] - path[6]), face: face, angle: s * 0.72, length: long * 0.5,
-                        droop: 0.3, .init(width: 0.085 * long, base: 0.8, tip: 0.7, fold: 0.15, rib: false), steps: 12)
+                        droop: 0.3, .init(width: 0.1 * long, base: 0.8, tip: 0.7, fold: 0.22, curl: 0.2, veins: 0, rib: false), steps: 12)
             }
         }
     }
@@ -464,7 +572,7 @@ extension FlowerNode {
             lobes(&g, p, d, face: Greenery.face(d, roll: g.roll(0.2)), reach: 0.36, spread: 0.7)
         }
         let green = g.tint, first = g.rng.range(0, 2 * .pi)
-        for (i, (s, off)) in ([(1.3, 0.3), (1.6, 0.34), (1.95, 0.3), (2.4, 0.3)] as [(Float, Float)]).enumerated() {
+        for (i, (s, off)) in ([(1.3, 0.34), (1.6, 0.38), (1.95, 0.34), (2.4, 0.32)] as [(Float, Float)]).enumerated() {
             let az = first + Float(i) * 2.399963, out = SIMD3<Float>(sin(az), 0, cos(az))
             let foot = line.point(StemLine.length) + out * 0.08, end = line.point(s) + out * off
             let bend = SIMD3(foot.x, end.y - 0.15, foot.z) + out * off * 0.3
@@ -472,9 +580,9 @@ extension FlowerNode {
                 let u = Float(i) / 30, v = 1 - u
                 return foot * (v * v) + bend * (2 * v * u) + end * (u * u)
             }
-            g.stalk(path, radius: { 0.014 - 0.004 * $0 }, sides: 8) { green * (0.6 + 0.4 * $0) }
+            g.stalk(path, radius: { 0.021 - 0.007 * $0 }, sides: 8, small: 0.75) { green * (0.6 + 0.4 * $0) }
             let d = simd_normalize(path[30] - path[28])
-            lobes(&g, end, d, face: Greenery.face(d, roll: g.roll()), reach: 0.36)
+            lobes(&g, end, d, face: Greenery.face(d, roll: g.roll()), reach: 0.42)
         }
     }
 
@@ -488,8 +596,8 @@ extension FlowerNode {
             let out = SIMD3<Float>(sin(az), 0, cos(az))
             let long = (0.32 + 0.3 * smoothstep(0, 0.45, f)) * g.rng.range(0.9, 1.1)
             let d = simd_normalize(out * 0.85 + line.up(s))
-            let path = Greenery.arch(from: line.point(s) + out * radius(s) * 0.6, d, length: long, droop: 1.4, steps: 18)
-            g.blade(path, face: Greenery.face(d, roll: g.roll(0.55)), .init(width: 0.056, base: 0.4, tip: 0.85, fold: 0.3, rib: false),
+            let path = Greenery.arch(from: line.point(s) + out * radius(s) * 0.6, d, length: long, droop: 1.5, steps: 18)
+            g.blade(path, face: Greenery.face(d, roll: g.roll(0.55)), .init(width: 0.064, base: 0.4, tip: 0.85, fold: 0.34, curl: 0.6, veins: 0),
                     tone: 1 - 0.3 * smoothstep(0.55, 1, f))
             az += 2.399963
         }
@@ -497,9 +605,9 @@ extension FlowerNode {
 
     /// Broad, glossy ovals on short stalks.
     private func camelliaLeaf(_ g: inout Greenery, _ line: StemLine, _ n: (at: Float, az: Float), _ r: Float) {
-        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: g.rng.range(0.85, 1.1)), length: 0.09, droop: 0.15, thickness: 0.012)
-        leaflet(&g, st.end, along: st.dir, face: Greenery.face(st.dir, roll: g.roll()), angle: 0, length: g.rng.range(0.46, 0.54),
-                droop: 0.65, .init(width: 0.148, base: 0.55, tip: 0.62, teeth: 14, bite: 0.06, wave: 0.005), steps: 42)
+        let st = leafStalk(&g, line, n, r, dir: outward(n.az, rise: g.rng.range(0.85, 1.1)), length: 0.1, droop: 0.15, thickness: 0.018)
+        leaflet(&g, st.end, along: st.dir, face: Greenery.face(st.dir, roll: g.roll()), angle: 0, length: g.rng.range(0.5, 0.58),
+                droop: 0.9, .init(width: 0.165, base: 0.55, tip: 0.62, teeth: 14, bite: 0.06, wave: 0.005), steps: 42)
     }
 
     /// Threads that branch and branch again, each a single line of the title.
@@ -546,8 +654,8 @@ extension FlowerNode {
             let d = outward(az, rise: open + g.rng.range(-0.12, 0.12))
             let from = SIMD3<Float>(sin(az), 0, cos(az)) * sp.cup * 0.7 + SIMD3(0, -0.03, 0)
             let path = Greenery.arch(from: from, d, length: long * g.rng.range(0.9, 1.1), droop: back, steps: 18)
-            g.blade(path, face: Greenery.face(d, roll: g.roll(0.15)), .init(width: wide, base: 0.4, tip: 0.95, fold: 0.3, rib: wide > 0.05))
+            g.blade(path, face: Greenery.face(d, roll: g.roll(0.15)), .init(width: wide, base: 0.4, tip: 0.95, fold: 0.3, curl: 0.15, veins: 0, rib: wide > 0.05))
         }
-        headPivot.addChildNode(SCNNode(geometry: g.blades.geometry(words)))
+        headPivot.addChildNode(SCNNode(geometry: g.blades.geometry(leafWords)))
     }
 }

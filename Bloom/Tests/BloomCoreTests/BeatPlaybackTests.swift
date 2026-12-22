@@ -46,6 +46,21 @@ import Foundation
         }
     }
 
+    /// Even the softest beat lights the flower up enough to see, and a strong one still more.
+    @Test func everyBeatCanBeSeen() {
+        func brightest(_ strength: Float) -> Float {
+            let b = BloomScene()
+            b.playsIntro = false
+            b.show(genome: FlowerGenome.from(title: "Keep Time"), palette: Palette.fallback(seed: 3))
+            for _ in 0..<60 { b.frame(dt: 1 / 60) }
+            b.beat(strength: strength)
+            return (0..<30).map { _ in b.frame(dt: 1 / 60); return b.glowForTests.glow }.max()!
+        }
+        let soft = brightest(0), strong = brightest(1)
+        #expect(soft > 0.25 && strong > soft * 1.8, "soft \(soft), strong \(strong)")
+        #expect(BloomScene.kick(1) == 1 && BloomScene.kick(5) == 1 && BloomScene.kick(-1) == BloomScene.softestBeat)
+    }
+
     /// The burst (the biggest glow, with light sweeping up, a ripple and the dragons' surge) comes
     /// once, in the last second of the song, and nowhere else.
     @Test func theBurstComesOnlyInTheLastSecond() {

@@ -2,6 +2,17 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
+## 1.2.0 — 2026-12-22
+
+Fuller stems, and a little more light on every beat.
+
+![A rose, a camellia, a lotus and a dahlia, each with a closed bud beside it](https://raw.githubusercontent.com/rajwardhandeshmukh-real/vesper/main/docs/screenshots/buds.jpg)
+
+- **New stems.** Each one is slim under the bloom, stout at the ground and sways in a long curve. The
+  leaves are bigger, with veins and clean rows of words right up to their edges, and they grow on real
+  stalks. Every flower also carries a closed bud in its own colour, waiting beside the bloom.
+- **Brighter beats.** Everything glows a little more on each beat, and the soft ones can be seen too.
+
 ## 1.1.2 — 2026-12-22
 
 Pause whenever you like: the lyrics settle.

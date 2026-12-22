@@ -24,6 +24,8 @@ public final class FlowerNode: SCNNode {
     let words: SCNMaterial
     /// The stem's tube: the same words, drawn from outside only.
     let stemWords: SCNMaterial
+    /// The leaves': as the petals', lit on their own.
+    let leafWords: SCNMaterial
     public var kind: FlowerKind { plan.kind }
     /// The line the stem follows, from the bloom to the ground.
     var stemLine: StemLine?
@@ -42,6 +44,7 @@ public final class FlowerNode: SCNNode {
         self.words = WordTexture.glowMaterial(image)
         self.stemWords = WordTexture.glowMaterial(image, solid: true)
         stemWords.setValue(NSNumber(value: Float(1)), forKey: "tube")
+        self.leafWords = WordTexture.independent(words)
         super.init()
         headPivot.simdOrientation = Self.headTurn(plan)
         addChildNode(headPivot)
@@ -330,11 +333,15 @@ public final class FlowerNode: SCNNode {
     /// Show the bloom fully open straight away (the launch animation builds it from particles instead).
     func openFully() { open = 1; regrow = 1 }
 
+    /// How much of the beat's lift the stem and leaves take. Green looks far brighter than any petal: at the
+    /// petals' lift the words in it would drown on the beat.
+    static let greenLift: Float = 0.72
+
     /// Extra glow on the beat, the band of light sweeping up on each beat, and the launch reveal
     /// front (world heights).
     func setGlow(pulse: Float, reveal: Float, wave: Float = 0, waveY: Float = -100) {
-        for m in [words, stemWords] {
-            m.setValue(NSNumber(value: pulse), forKey: "pulse")
+        for (m, lift) in [(words, 1), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
+            m.setValue(NSNumber(value: pulse * lift), forKey: "pulse")
             m.setValue(NSNumber(value: reveal), forKey: "reveal")
             m.setValue(NSNumber(value: wave), forKey: "wave")
             m.setValue(NSNumber(value: waveY), forKey: "waveY")

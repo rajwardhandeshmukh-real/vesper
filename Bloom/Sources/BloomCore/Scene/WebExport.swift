@@ -99,6 +99,7 @@ public enum WebExport {
             "camera": ["fov": cam.camera?.fieldOfView ?? 36,
                        "position": a3(cam.simdWorldPosition),
                        "matrix": Writer.m(cam.simdWorldTransform)],
+            "beat": ["gain": BloomScene.beatGain, "softest": BloomScene.softestBeat],
             "bloom": ["base": BloomScene.bloomBase, "beat": BloomScene.bloomBeat,
                       "threshold": cam.camera?.bloomThreshold ?? 0.5, "blur": cam.camera?.bloomBlurRadius ?? 8,
                       "vignetting": cam.camera?.vignettingIntensity ?? 0, "vignettingPower": cam.camera?.vignettingPower ?? 1],

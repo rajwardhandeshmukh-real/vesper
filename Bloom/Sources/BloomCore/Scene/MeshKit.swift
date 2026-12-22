@@ -49,11 +49,12 @@ public struct MeshBuilder {
     /// A tube along a path; `radius` and `color` get t ∈ 0…1 along the path. `shade`, if given, colours
     /// each vertex from t and the direction it faces (for a dark back and a pale belly).
     /// Texture: x runs along the path (`alongScale` per scene unit), y wraps round once per `aroundRepeat`;
-    /// `twist` moves the rows round the tube as they go along it.
+    /// `twist` moves the rows round the tube as they go along it. `even`: a tube's rows are wider where it is
+    /// thicker; this makes the words longer there by as much, so the letters keep their shape.
     mutating func tube(path: [SIMD3<Float>], sides: Int = 10,
                        radius: (Float) -> Float, color: (Float) -> SIMD4<Float>,
                        alongScale: Float = 1, aroundRepeat: Float = 1, alongOffset: Float = 0,
-                       aroundOffset: Float = 0, twist: Float = 0,
+                       aroundOffset: Float = 0, twist: Float = 0, even: Bool = false,
                        shade: ((Float, SIMD3<Float>) -> SIMD4<Float>)? = nil) {
         guard path.count >= 2 else { return }
         let n = path.count
@@ -67,8 +68,12 @@ public struct MeshBuilder {
         normal = simd_normalize(normal)
         let base = vertexCount
         var arc: Float = 0
+        let mean = even ? (0..<n).reduce(Float(0)) { $0 + radius(Float($1) / Float(n - 1)) } / Float(n) : 0
         for i in 0..<n {
-            if i > 0 { arc += simd_distance(path[i], path[i - 1]) }
+            if i > 0 {
+                let r = even ? radius((Float(i) - 0.5) / Float(n - 1)) : 1
+                arc += simd_distance(path[i], path[i - 1]) * (even ? mean / max(r, mean * 0.5) : 1)
+            }
             let t = tangents[i]
             normal = simd_normalize(normal - t * simd_dot(normal, t))
             let binormal = simd_cross(t, normal)
