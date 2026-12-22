@@ -174,6 +174,14 @@ final class LittleBloom: SCNNode {
         words.setValue(NSNumber(value: reach), forKey: "deep")
     }
 
+    /// How brightly it shines and how it is lit, for the website's live copy of it (`WebExport`).
+    var webLight: [String: Float] {
+        ["crowd": crowd, "gain": gain, "shutGain": Self.shutGain, "lift": FlowerNode.lift(crowd), "size": b.size,
+         "radius": b.radius, "length": b.length]
+    }
+    /// The way up through the middle of it.
+    var webAxis: SIMD3<Float> { axis }
+
     // MARK: Opening
 
     /// Moves on towards how far it should be open: gently, wherever the song has jumped to. It is made anew

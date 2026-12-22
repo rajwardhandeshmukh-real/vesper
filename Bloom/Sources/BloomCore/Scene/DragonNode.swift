@@ -137,8 +137,8 @@ public final class DragonNode: SCNNode {
     /// Its parts and swim state, for the website's live copy of the scene (`WebExport`).
     var webParts: (body: SCNNode, segments: [SCNNode], head: SCNNode, jaw: SCNNode, mouth: SCNNode,
                    scales: SCNMaterial?, phase: Float, size: Float, headS: Float, ripple: Float,
-                   calm: Float, trail: [SIMD3<Float>]) {
-        (bodyNode, segments, head, jaw, mouth, words?.scales, phase, size, headS, ripple, calm, trail)
+                   calm: Float, trail: [SIMD3<Float>], legs: [(node: SCNNode, phase: Float)]) {
+        (bodyNode, segments, head, jaw, mouth, words?.scales, phase, size, headS, ripple, calm, trail, limbs)
     }
 
     /// The head, for close-up renders: where it is and which way it faces (world).

@@ -22,7 +22,7 @@ public final class FlowerNode: SCNNode {
     let colors: FlowerColors
     let plan: FlowerPlan
     let words: SCNMaterial
-    private let crowd: Float
+    let crowd: Float
     /// The stem's tube: the same words, drawn from outside only.
     let stemWords: SCNMaterial
     /// The leaves': as the petals', lit on their own.

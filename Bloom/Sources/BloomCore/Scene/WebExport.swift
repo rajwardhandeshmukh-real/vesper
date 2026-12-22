@@ -43,6 +43,7 @@ public enum WebExport {
                 "jaw": w.index[ObjectIdentifier(p.jaw)]!,
                 "mouth": w.index[ObjectIdentifier(p.mouth)]!,
                 "scales": p.scales.map { w.material($0) } ?? -1,
+                "legs": p.legs.map { ["node": w.index[ObjectIdentifier($0.node)]!, "phase": $0.phase] as [String: Any] },
                 "phase": p.phase, "size": p.size, "headS": p.headS, "ripple": p.ripple, "calm": p.calm,
                 "trail": p.trail.flatMap { [$0.x, $0.y, $0.z] }.map(Writer.r),
                 "hidden": d.isHidden,
@@ -65,6 +66,7 @@ public enum WebExport {
             return [Float(v.x), Float(v.y), Float(v.z)]
         }
         let cam = b.cameraNode
+        let bud = w.bud(flower.bud)
         // Registered before the list of textures is copied into the description below.
         let fireSheet = w.texture(sheet.0, name: "letters")
         let json: [String: Any] = [
@@ -84,6 +86,8 @@ public enum WebExport {
                 "top": flower.profile.top,
                 "bloomCentre": [bf.centre.x, bf.centre.y, bf.centre.z],
                 "bloomRadius": bf.radius,
+                "crowd": flower.crowd, "lift": FlowerNode.lift(flower.crowd), "greenLift": FlowerNode.greenLift,
+                "bud": bud,
                 "cloud": flower.cloud.flatMap { [$0.p.x, $0.p.y, $0.p.z, $0.c.x, $0.c.y, $0.c.z] }.map(Writer.r),
             ],
             "dragons": dragons,
@@ -93,7 +97,7 @@ public enum WebExport {
             "dragon": ["segmentCount": DragonNode.segmentCount, "lineHeight": DragonNode.lineHeight,
                        "rows": WordTexture.rows, "speed": DragonNode.speed, "headScale": DragonNode.headScale,
                        "dorsal": a3(DragonNode.dorsal), "flank": a3(DragonNode.flank),
-                       "belly": a3(DragonNode.belly)],
+                       "belly": a3(DragonNode.belly), "ember": a3(DragonNode.ember)],
             "fire": ["sheet": fireSheet, "frames": sheet.1],
             "backdrop": ["c0": v3("c0"), "c1": v3("c1")],
             "camera": ["fov": cam.camera?.fieldOfView ?? 36,
@@ -252,6 +256,47 @@ public enum WebExport {
             return ids
         }
 
+        /// The bud beside the flower at even steps of its opening, so that the page can open it: where every point
+        /// of its petals, its shoot and its small leaves is at each step (as 16-bit shares of the room they take).
+        mutating func bud(_ b: LittleBloom) -> [String: Any] {
+            let steps = 9, was = b.open
+            let parts: [(String, SCNNode, [SCNGeometrySource.Semantic])] =
+                [("petals", b.petalNode, [.vertex, .texcoord]), ("shoot", b.shootNode, [.vertex, .normal]), ("sepals", b.sepalNode, [.vertex])]
+            var values: [String: [[Float]]] = [:], axes: [[Float]] = []
+            for k in 0..<steps {
+                b.shape(Float(k) / Float(steps - 1))
+                axes.append([b.webAxis.x, b.webAxis.y, b.webAxis.z])
+                for (name, node, whats) in parts {
+                    for what in whats {
+                        guard let s = node.geometry?.sources(for: what).first else { continue }
+                        values["\(name) \(what.rawValue)", default: []].append(numbers(s, count: what == .texcoord ? 2 : 3))
+                    }
+                }
+            }
+            b.shape(was)
+            var out: [String: Any] = ["steps": steps, "axes": axes, "light": b.webLight, "tip": [b.site.tip.x, b.site.tip.y, b.site.tip.z]]
+            for (name, node, whats) in parts {
+                var d: [String: Any] = ["node": index[ObjectIdentifier(node)]!]
+                for (what, short) in zip(whats, name == "petals" ? ["pos", "uv"] : ["pos", "nrm"]) {
+                    guard let v = values["\(name) \(what.rawValue)"], Set(v.map(\.count)).count == 1 else { continue }
+                    let low = v.joined().min()!, room = max(v.joined().max()! - low, 1e-6)
+                    align()
+                    d[short] = ["at": bin.count, "count": v[0].count, "low": low, "room": room]
+                    v.joined().map { UInt16((($0 - low) / room * 65535).rounded()) }.withUnsafeBufferPointer { bin.append(Data(buffer: $0)) }
+                }
+                out[name] = d
+            }
+            return out
+        }
+
+        private func numbers(_ s: SCNGeometrySource, count: Int) -> [Float] {
+            s.data.withUnsafeBytes { raw in
+                (0..<s.vectorCount).flatMap { v in
+                    (0..<count).map { raw.load(fromByteOffset: s.dataOffset + v * s.dataStride + $0 * 4, as: Float.self) }
+                }
+            }
+        }
+
         /// The material's index, sharing one entry between identical copies (each dragon has its own).
         mutating func material(_ m: SCNMaterial) -> Int {
             func num(_ k: String) -> Float? { (m.value(forKey: k) as? NSNumber)?.floatValue }
@@ -270,6 +315,7 @@ public enum WebExport {
                 e["tint"] = vec("tintMul") ?? [1, 1, 1]
                 e["texScale"] = [Float(t.m11), Float(t.m22)]
                 e["tube"] = num("tube") ?? 0
+                e["rim"] = num("rim") ?? 0
             } else if shader.contains("tintMul") {
                 e["kind"] = "solid"
                 e["gain"] = num("gain") ?? 1; e["tint"] = vec("tintMul") ?? [1, 1, 1]

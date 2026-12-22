@@ -321,11 +321,13 @@ when chosen in System Settings.
   adds a commit there. (Not an Actions workflow: the GitHub CLI's sign-in has no `workflow` scope, so
   it can't push workflow files.) It is a scroll story in seven scenes drawn live in three.js
   (vendored, 0.188): grow, a dive into the petals' words, the dragons, the lyric, the ride, the ending
-  (petals fall one by one, then fire, then the burst on the last second) and the regrowth with the
+  (petals fall one by one as the bud opens, then fire, then the burst on the last second) and the regrowth with the
   download and install steps. The 3D is the app's own: `BloomPreview --webexport site/scene "Vesper"`
-  writes the flower and dragons for "Vesper" (nodes, meshes, materials, word textures, the dragons'
-  paths and clearance), and `site/js/vesper3d.js` ports the glow shader, backdrop, dragon swim, ride
-  camera, petal fall and fire. The beat is steady at 84 bpm and
+  writes the flower and dragons for "Vesper" (nodes, meshes, materials, word textures, the bud in nine
+  steps of opening, the dragons' paths and clearance), and `site/js/vesper3d.js` ports the glow shader,
+  backdrop, dragon skin and swim, ride camera, bud, petal fall and fire. The page's bloom pass spreads
+  wider than SceneKit's, so each part has its own share of the app's light there (`SHARE`, `LIFT`,
+  `HALO`) and the brightest words level off; only the burst lets go. The beat is steady at 84 bpm and
   the lyrics are made up; `story.js` draws them as the app does (`LyricLook`): letters rise in, words
   fill with light, loud words are bigger and held ones swell, a second voice sings smaller underneath,
   and a said line drifts up, flares once in the album's colour and melts into light as the next rises

@@ -41,25 +41,31 @@ varying vec4 vColor;
 varying vec2 vUv;
 varying vec3 vWorld;
 varying vec3 vNormal;
+varying vec3 vView;
 void main() {
   vColor = vcol;
-  vNormal = normalMatrix * normal;                   // only the stem's meshes come with normals
+  vNormal = normalMatrix * normal;
   vUv = uv * texScale;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  vec4 seen = viewMatrix * w;
+  vView = seen.xyz;
+  gl_Position = projectionMatrix * seen;
 }`;
 
 // WordTexture.glowMaterial's fragment modifier. The texture is premultiplied on upload, so its red
 // channel is brightness × coverage, as SceneKit's was.
 const WORDS_FRAG = /* glsl */`
+#define KNEE 0.9
+#define ROOM 0.9
 uniform sampler2D map;
-uniform float gain, hot, pulse, reveal, wave, waveY, fade, tube;
+uniform float gain, hot, pulse, reveal, wave, waveY, fade, tube, rim, midZ, deep;
 uniform vec3 tintMul;
 varying vec4 vColor;
 varying vec2 vUv;
 varying vec3 vWorld;
 varying vec3 vNormal;
+varying vec3 vView;
 void main() {
   vec4 t = texture2D(map, vUv);
   float a = t.a * vColor.a;
@@ -74,7 +80,7 @@ void main() {
   }
   float lum = max(t.r, 0.0005);
   vec3 tint = vColor.rgb * tintMul;
-  float burn = smoothstep(0.93, 1.0, lum / max(a, 0.001)) * smoothstep(0.45, 0.85, a);
+  float burn = smoothstep(0.93, 1.0, lum / max(t.a, 0.001)) * smoothstep(0.45, 0.85, a);
   float dy = (vWorld.y - waveY) / 0.3;               // squared by hand: pow() of a negative is undefined
   float band = wave * exp(-dy * dy);
   float g = gain * (1.0 + pulse + band * 1.4);
@@ -82,20 +88,35 @@ void main() {
     float key = max(dot(normalize(vNormal), vec3(-0.6, 0.45, 0.66)), 0.0);
     g *= mix(1.0, 0.5 + 1.1 * key * key, tube);
   }
+  if (rim != 0.0) {                                  // more light (below 0: less) where it turns edge on
+    float turned = 1.0 - min(abs(dot(normalize(vNormal), normalize(vView))), 1.0);
+    turned *= turned;
+    g *= 1.0 + rim * (rim > 0.0 ? turned : turned * turned);
+  }
+  if (deep > 0.0) {                                  // the front petals stand out from the ones behind
+    float near = clamp((vView.z - midZ) / deep, -1.0, 1.0);
+    g *= 1.0 + (near > 0.0 ? 0.35 : 0.95) * near;
+  }
   vec3 col = tint * lum * g + mix(tint, vec3(1.0), 0.6) * burn * hot * (1.0 + 1.6 * pulse + band) * a;
   col += mix(tint, vec3(1.0), 0.45) * lum * (0.55 * pulse + 0.8 * band);
   col += mix(normalize(tint + 0.001) * 1.7, vec3(1.0), 0.55) * flash * 2.4 * a;
+  // The brightest words level off, so the page's bloom pass draws a halo round them and never a white blaze.
+  float top = max(max(col.r, col.g), col.b);
+  if (top > KNEE) col *= (KNEE + (top - KNEE) / (1.0 + (top - KNEE) / ROOM)) / top;
   gl_FragColor = vec4(col * fade, a * fade);
 }`;
 
 const SOLID_VERT = /* glsl */`
-void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+attribute vec4 vcol;
+varying vec3 vTone;
+void main() { vTone = vcol.rgb; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const SOLID_FRAG = /* glsl */`
+varying vec3 vTone;
 uniform vec3 tintMul;
 uniform float gain, pulse, fade;
 void main() {
   if (fade < 0.02) discard;
-  gl_FragColor = vec4(tintMul * gain * (1.0 + pulse) * fade, fade);
+  gl_FragColor = vec4(vTone * tintMul * gain * (1.0 + pulse) * fade, fade);
 }`;
 
 // BloomScene.setupBackdrop: the album's two colours swirling like slow smoke, a pool of light behind
@@ -219,7 +240,7 @@ function loadTexture(url, renderer, repeat) {
 
 // Raise this with every new export (and the preloads in index.html), so a browser never pairs an old
 // scene.json with a new scene.bin.
-const SCENE_VERSION = '?v=4';
+const SCENE_VERSION = '?v=5';
 
 /**
  * Builds the scene into `canvas`. Resolves to a controller the story drives every frame.
@@ -242,8 +263,10 @@ export async function createVesper(canvas, opts = {}) {
 
   // Shared uniforms: the beat's glow and the band of light reach everything at once.
   const U = {
-    pulse: { value: 0 }, stemPulse: { value: 0 }, wave: { value: 0 }, waveY: { value: -100 },
+    pulse: { value: 0 }, stemPulse: { value: 0 }, dragonPulse: { value: 0 }, wave: { value: 0 }, waveY: { value: -100 },
     reveal: { value: 1000 }, solidPulse: { value: 0 },
+    petalPulse: { value: 0 }, petalWave: { value: 0 }, petalZ: { value: 0 }, petalReach: { value: 0 },
+    budPulse: { value: 0 }, budWave: { value: 0 }, budZ: { value: 0 }, budReach: { value: 0 }, budGain: { value: 3.3 },
   };
 
   // Materials, as exported. `uniq(mat, fade)` gives a copy with its own fade (a dragon, a petal).
@@ -255,7 +278,7 @@ export async function createVesper(canvas, opts = {}) {
           map: { value: textures[m.tex] }, texScale: { value: new THREE.Vector2(m.texScale[0], m.texScale[1]) },
           gain: { value: m.gain }, hot: { value: m.hot }, tintMul: { value: new V3(...m.tint) },
           pulse: U.pulse, wave: U.wave, waveY: U.waveY, reveal: { value: 1000 }, fade: { value: 1 },
-          tube: { value: m.tube ?? 0 },
+          tube: { value: m.tube ?? 0 }, rim: { value: m.rim ?? 0 }, midZ: { value: 0 }, deep: { value: 0 },
         },
         transparent: true, premultipliedAlpha: true, blending: THREE.NormalBlending,
         depthWrite: m.depthWrite, side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
@@ -263,7 +286,7 @@ export async function createVesper(canvas, opts = {}) {
     }
     return new THREE.ShaderMaterial({
       vertexShader: SOLID_VERT, fragmentShader: SOLID_FRAG,
-      uniforms: { tintMul: { value: new V3(...(m.tint ?? [1, 1, 1])) }, gain: { value: m.gain ?? 1 },
+      uniforms: { tintMul: { value: new V3(...(m.tint ?? [1, 1, 1])) }, gain: { value: (m.gain ?? 1) * 0.72 },
                   pulse: { value: 0 }, fade: { value: 1 } },
       transparent: true, premultipliedAlpha: true, blending: THREE.NormalBlending,
       depthWrite: m.depthWrite, side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
@@ -273,26 +296,37 @@ export async function createVesper(canvas, opts = {}) {
   // How bright the words glow, all at once: turned down for close-ups, where many rows overlap.
   const wordGains = proto.filter(isWords).map((m) => ({ u: m.uniforms.gain, base: m.uniforms.gain.value }));
   let exposure = 1;
-  // The page's bloom pass weighs green far above pink, so at the petals' brightness the stem and leaves
-  // would blur into a neon haze: they are drawn dimmer here, and lift less on the beat.
-  const STEM = { gain: 0.62, pulse: 0.55 };
-  const stemGains = new Map();
-  function stemGain(i) {
-    if (!stemGains.has(i)) {
-      const base = proto[i].uniforms.gain.value * STEM.gain, u = { value: base };
+  // The page's bloom pass spreads wider than the app's, and weighs green far above pink: everything is drawn
+  // dimmer here, and the dragons, the stem and the leaves, which would blur into a neon haze, lift less on the beat.
+  const SHARE = { stem: 0.62, petal: 0.6, flower: 0.6, bud: 0.95, dragon: 0.95 }, LIFT = { stem: 0.38, dragon: 0.4 };
+  const gains = new Map();
+  function gainOf(i, part) {
+    const key = `${part} ${i}`;
+    if (!gains.has(key)) {
+      const base = proto[i].uniforms.gain.value * (SHARE[part] ?? 1), u = { value: base };
       wordGains.push({ u, base });
-      stemGains.set(i, u);
+      gains.set(key, u);
     }
-    return stemGains.get(i);
+    return gains.get(key);
   }
   /** A copy of material `i` with its own fade (and, for the flower, the shared reveal). */
-  function instance(i, fade, reveal, stem = false) {
+  function instance(i, fade, reveal, part = '') {
     const m = proto[i].clone();
     m.uniforms = { ...proto[i].uniforms, fade };
     if (isWords(m)) {
       m.uniforms.pulse = U.pulse; m.uniforms.wave = U.wave; m.uniforms.waveY = U.waveY;
       m.uniforms.reveal = reveal ?? { value: 1000 };
-      if (stem) { m.uniforms.gain = stemGain(i); m.uniforms.pulse = U.stemPulse; }
+      m.uniforms.gain = gainOf(i, part);
+      if (part === 'stem') m.uniforms.pulse = U.stemPulse;
+      if (part === 'dragon') m.uniforms.pulse = U.dragonPulse;
+      if (part === 'petal' || part === 'flower') {
+        m.uniforms.pulse = U.petalPulse; m.uniforms.wave = U.petalWave;
+        m.uniforms.midZ = U.petalZ; m.uniforms.deep = U.petalReach;
+      }
+      if (part === 'bud') {
+        m.uniforms.gain = U.budGain; m.uniforms.pulse = U.budPulse; m.uniforms.wave = U.budWave;
+        m.uniforms.midZ = U.budZ; m.uniforms.deep = U.budReach;
+      }
     }
     return m;
   }
@@ -306,7 +340,9 @@ export async function createVesper(canvas, opts = {}) {
     g.setAttribute('uv', m.uv >= 0 ? new THREE.BufferAttribute(new Float32Array(bin, m.uv, m.vc * 2), 2)
                                     : new THREE.BufferAttribute(new Float32Array(m.vc * 2), 2));
     if (m.nrm >= 0) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(bin, m.nrm, m.vc * 3), 3));
-    g.setIndex(new THREE.BufferAttribute(m.i16 ? new Uint16Array(bin, m.idx, m.ic) : new Uint32Array(bin, m.idx, m.ic), 1));
+    const index = new THREE.BufferAttribute(m.i16 ? new Uint16Array(bin, m.idx, m.ic) : new Uint32Array(bin, m.idx, m.ic), 1);
+    g.setIndex(index);
+    if (m.nrm < 0 && json.materials[m.mat]?.rim) g.computeVertexNormals();   // lit by which way it faces
     g.computeBoundingSphere();
     return g;
   });
@@ -333,6 +369,7 @@ export async function createVesper(canvas, opts = {}) {
   const fl = json.flower;
   mark(fl.holder, { kind: 'stem', fade: flowerFade });
   mark(fl.pivot, { kind: 'flower', fade: flowerFade });
+  mark(fl.bud.petals.node, { kind: 'bud', fade: flowerFade });
   fl.petals.forEach((p, k) => mark(p.node, { kind: 'petal', k, fade: { value: 1 } }));
   json.dragons.forEach((d, k) => mark(d.node, { kind: 'dragon', k, fade: { value: 1 } }));
   const solidsByDragon = json.dragons.map(() => []);
@@ -341,10 +378,11 @@ export async function createVesper(canvas, opts = {}) {
     const tag = owner[i] ?? { kind: 'flower', fade: flowerFade };
     for (const id of n.g) {
       const mi = json.meshes[id].mat;
-      const mat = instance(mi, tag.fade, tag.kind === 'dragon' ? null : reveal, tag.kind === 'stem');
+      const mat = instance(mi, tag.fade, tag.kind === 'dragon' ? null : reveal, tag.kind);
       if (tag.kind === 'dragon' && !isWords(mat)) solidsByDragon[tag.k].push({ mat, base: json.materials[mi] });
       const mesh = new THREE.Mesh(geometries[id], mat);
       mesh.matrixAutoUpdate = false;
+      if (tag.kind === 'stem') mesh.renderOrder = 2;         // after the small flower's veil (below)
       nodes[i].add(mesh);
     }
   });
@@ -376,6 +414,55 @@ export async function createVesper(canvas, opts = {}) {
     return { ...p, node, hinge, rest, pos, q, fade };
   });
   const flowerTop = fl.top;
+
+  // ---- The bud beside it (LittleBloom): exported at even steps of its opening, and drawn between them.
+  const bud = { ...fl.bud, open: 0, exact: 0, goal: 0 };
+  const budTip = new V3(...bud.tip), budAxis = new V3(0, 1, 0);
+  const budParts = [];
+  for (const [part, what, key, size] of [['petals', 'position', 'pos', 3], ['petals', 'uv', 'uv', 2], ['shoot', 'position', 'pos', 3],
+                                         ['shoot', 'normal', 'nrm', 3], ['sepals', 'position', 'pos', 3]]) {
+    const d = bud[part][key], mesh = nodes[bud[part].node].children.find((c) => c.isMesh);
+    if (!d || !mesh || mesh.geometry.attributes[what].array.length !== d.count) continue;
+    mesh.frustumCulled = false;
+    const attr = new THREE.BufferAttribute(new Float32Array(d.count), size).setUsage(THREE.DynamicDrawUsage);
+    mesh.geometry.setAttribute(what, attr);
+    budParts.push({ attr, d, from: new Uint16Array(bin, d.at, d.count * bud.steps), geometry: part === 'petals' && what === 'position' ? mesh.geometry : null });
+  }
+  // Its petals again, unseen: they hide the stem and the leaves behind it, which would shine through its words.
+  {
+    const mesh = nodes[bud.petals.node].children.find((c) => c.isMesh);
+    const veil = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }));
+    veil.material.transparent = true;                        // drawn among the words, in the order set here
+    veil.renderOrder = 1;
+    veil.frustumCulled = false;
+    veil.matrixAutoUpdate = false;
+    nodes[bud.petals.node].add(veil);
+    bud.veil = veil;
+  }
+  function shapeBud(open) {
+    bud.open = open;
+    const x = open * (bud.steps - 1), i = Math.min(Math.floor(x), bud.steps - 2), f = x - i, f2 = f * f, f3 = f2 * f;
+    // A smooth curve through the steps, so nothing jerks as it passes one.
+    const at = (k) => clamp(k, 0, bud.steps - 1);
+    const w = [(-f3 + 2 * f2 - f) / 2, (3 * f3 - 5 * f2 + 2) / 2, (-3 * f3 + 4 * f2 + f) / 2, (f3 - f2) / 2];
+    const k = [at(i - 1), i, i + 1, at(i + 2)];
+    for (const { attr, d, from, geometry } of budParts) {
+      const n = d.count, s = d.room / 65535, out = attr.array, a = k[0] * n, b = k[1] * n, c = k[2] * n, e = k[3] * n;
+      for (let v = 0; v < n; v++) out[v] = d.low + s * (w[0] * from[a + v] + w[1] * from[b + v] + w[2] * from[c + v] + w[3] * from[e + v]);
+      attr.needsUpdate = true;
+      if (geometry) geometry.computeVertexNormals();
+    }
+    budAxis.set(...bud.axes[i]).lerp(new V3(...bud.axes[i + 1]), f).normalize();
+  }
+  shapeBud(0);
+  /** Moves on towards `bud.goal`: gently, wherever the page has been scrolled to. (LittleBloom.open) */
+  function openBud(dt, instant) {
+    if (instant) { if (bud.open !== bud.goal) shapeBud(bud.exact = bud.goal); return; }
+    if (bud.goal === bud.open) return;
+    bud.exact += (bud.goal - bud.exact) * Math.min(dt * 1.6, 1);
+    if (Math.abs(bud.goal - bud.exact) < 0.0015) shapeBud(bud.exact = bud.goal);
+    else if (Math.abs(bud.exact - bud.open) > 0.0015) shapeBud(bud.exact);
+  }
   const bloomLocal = new V3(...fl.bloomCentre);
 
   // ---- Dragons (DragonNode.update, ported)
@@ -392,43 +479,83 @@ export async function createVesper(canvas, opts = {}) {
     return 0.5 * (2 * p1 + (p2 - p0) * w + (2 * p0 - 5 * p1 + 4 * p2 - p3) * w2 + (3 * p1 - p0 - 3 * p2 + p3) * w3);
   }
   const N = DC.segmentCount;
-  const K_BODY = 1 / (DC.lineHeight * DC.rows);
-  const dorsal = new V3(...DC.dorsal), flank = new V3(...DC.flank), belly = new V3(...DC.belly);
+  const dorsal = new V3(...DC.dorsal), flank = new V3(...DC.flank), belly = new V3(...DC.belly), ember = new V3(...DC.ember);
   function bodyRadius(x) {
     const b = x < 0.12 ? 0.052 + 0.03 * smoothstep(0, 0.12, x) : 0.006 + 0.076 * Math.pow(1 - (x - 0.12) / 0.88, 0.8);
     return b + 0.014 * Math.exp(-Math.pow((x - 0.19) / 0.07, 2)) + 0.008 * Math.exp(-Math.pow((x - 0.5) / 0.05, 2));
   }
-  const SIDES = mobile ? 14 : 20;
-  const lookM = new THREE.Matrix4(), tmpM = new THREE.Matrix4(), sM = new THREE.Matrix4();
-  /** SceneKit's simdLook(at:up:localFront: +z): the node's +z points at `at`, its +y towards `up`. */
-  function lookMatrix(out, pos, at, up, scale = 1) {
-    const z = new V3().subVectors(at, pos).normalize();
-    const x = new V3().crossVectors(up, z);
-    if (x.lengthSq() < 1e-10) x.set(1, 0, 0); else x.normalize();
-    const y = new V3().crossVectors(z, x);
-    out.set(x.x * scale, y.x * scale, z.x * scale, pos.x,
-            x.y * scale, y.y * scale, z.y * scale, pos.y,
-            x.z * scale, y.z * scale, z.z * scale, pos.z,
-            0, 0, 0, 1);
-    return out;
+  // Rings of skin between one segment and the next, and faces round each ring: down the right flank, then on up
+  // the left. The words are fixed to the skin, with fewer rows where it is thinner, and read the right way up
+  // on either side. (DragonSkin)
+  const BETWEEN = mobile ? 2 : 3, SIDES = mobile ? 20 : 28, ROUND = SIDES + 2, RINGS = (N - 1) * BETWEEN + 1;
+  const turns = Array.from({ length: ROUND }, (_, j) => (j <= SIDES / 2 ? j : j - 1) / SIDES);
+  const roundX = turns.map((a) => Math.sin(a * 2 * Math.PI)), roundY = turns.map((a) => Math.cos(a * 2 * Math.PI));
+  const girth = Array.from({ length: RINGS }, (_, r) => bodyRadius(r / (RINGS - 1)));
+  const rowsAt = (x) => {
+    const fit = 2 * Math.PI * bodyRadius(x) / DC.lineHeight;
+    return [26, 22, 18, 14, 12, 10, 8, 6, 4, 2].reduce((a, b) => (Math.abs(b / fit - 1) < Math.abs(a / fit - 1) ? b : a));
+  };
+  const bands = [];
+  for (let from = 0; from < RINGS - 1;) {
+    const rows = rowsAt(from / (RINGS - 1));
+    let to = from + 1;
+    while (to < RINGS - 1 && rowsAt(to / (RINGS - 1)) === rows) to++;
+    bands.push({ from, to, rows, row: (bands.length * 7) % 40 });
+    from = to;
   }
-
+  const skinVerts = bands.reduce((a, b) => a + (b.to - b.from + 1) * ROUND, 0);
+  const skinIndex = [], skinRing = new Uint16Array(skinVerts), skinColour = new Float32Array(skinVerts * 4);
+  // Big overlapping scales, deep green along the spine, emerald on the sides, and gold plates underneath that
+  // burn like a furnace at the throat and chest. (DragonNode.bodyShade)
+  function bodyShade(s, angle) {
+    const up = Math.cos(angle), round = angle / (2 * Math.PI) * 10, row = Math.floor(round);
+    const f = s * 34 + (row % 2 === 0 ? 0 : 0.5), edge = f - Math.floor(f), side = Math.abs(round - row - 0.5) * 2;
+    const c = new V3().lerpVectors(flank, dorsal, smoothstep(0.2, 0.95, up))
+      .multiplyScalar(0.62 + 0.62 * smoothstep(0.1, 0.95, edge) * (1 - 0.35 * side));
+    const plate = belly.clone().lerp(ember.clone().multiplyScalar(1.25), Math.exp(-(((s - 0.1) / 0.13) ** 2)))
+      .multiplyScalar(Math.round(s * (N - 1)) % 2 === 0 ? 1.1 : 0.7);
+    return c.lerp(plate, 1 - smoothstep(-0.7, -0.25, up));
+  }
+  {
+    let first = 0;
+    for (const b of bands) {
+      for (let ring = b.from; ring <= b.to; ring++) for (let j = 0; j < ROUND; j++) {
+        const v = first + (ring - b.from) * ROUND + j;
+        skinRing[v] = ring;
+        const c = bodyShade(ring / (RINGS - 1), turns[j] * 2 * Math.PI);
+        skinColour.set([c.x, c.y, c.z, 1], v * 4);
+        if (ring < b.to && j < ROUND - 1 && j !== SIDES / 2) {
+          const c1 = v + 1, d1 = v + ROUND, f1 = d1 + 1;
+          skinIndex.push(v, c1, d1, c1, f1, d1);
+        }
+      }
+      first += (b.to - b.from + 1) * ROUND;
+    }
+  }
+  function skinWords(segLength) {
+    const uv = new Float32Array(skinVerts * 2), step = segLength / BETWEEN;
+    let v = 0;
+    for (const b of bands) {
+      const tall = 2 * Math.PI * bodyRadius((b.from + b.to) / 2 / (RINGS - 1)) / b.rows;    // one row's height here
+      for (let ring = b.from; ring <= b.to; ring++) for (let j = 0; j < ROUND; j++) {
+        const left = j > SIDES / 2, along = ring * step / (tall * 40), down = (left ? 1 - turns[j] : turns[j]) * b.rows;
+        uv[v++] = left ? 0.37 - along : along;
+        uv[v++] = (b.row + down) / 40;
+      }
+    }
+    return uv;
+  }
+  const LUNGE_EVERY = 6.5, RUN_FOR = 1.1;
   const dragons = json.dragons.map((d, k) => {
     const root = nodes[d.node];
-    const bodyMat = instance(d.scales, owner[d.node].fade, null);
-    const verts = N * (SIDES + 1);
-    const geo = new THREE.BufferGeometry();
-    const posA = new Float32Array(verts * 3), colA = new Float32Array(verts * 4), uvA = new Float32Array(verts * 2);
+    const bodyMat = instance(d.scales, owner[d.node].fade, null, 'dragon');
+    const geo = new THREE.BufferGeometry(), segLength = 0.056 * d.size;
+    const posA = new Float32Array(skinVerts * 3), nrmA = new Float32Array(skinVerts * 3), colA = skinColour.slice();
     geo.setAttribute('position', new THREE.BufferAttribute(posA, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrmA, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('vcol', new THREE.BufferAttribute(colA, 4).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uvA, 2).setUsage(THREE.DynamicDrawUsage));
-    const idx = [];
-    const w = SIDES + 1;
-    for (let i = 0; i < N - 1; i++) for (let j = 0; j < SIDES; j++) {
-      const a = i * w + j, b = a + 1, dd = a + w, f = dd + 1;
-      idx.push(a, b, dd, b, f, dd);
-    }
-    geo.setIndex(idx);
+    geo.setAttribute('uv', new THREE.BufferAttribute(skinWords(segLength), 2));
+    geo.setIndex(skinIndex);
     const body = new THREE.Mesh(geo, bodyMat);
     body.frustumCulled = false;
     body.matrixAutoUpdate = false;
@@ -438,10 +565,12 @@ export async function createVesper(canvas, opts = {}) {
     const trail = [];
     for (let i = 0; i + 2 < d.trail.length; i += 3) trail.push(new V3(d.trail[i], d.trail[i + 1], d.trail[i + 2]));
     return {
-      k, root, body, geo, posA, colA, uvA,
+      k, root, body, geo, posA, nrmA, colA,
       segments: d.segments.map((i) => nodes[i]), head: nodes[d.head], jaw: jawNode, jawPos, mouth: nodes[d.mouth],
       phase: d.phase, size: d.size, headS: d.headS, ripple: d.ripple, calm: d.calm, trail,
-      segLength: 0.056 * d.size, surgeOut: 0, entry: null, hidden: !!d.hidden, fade: owner[d.node].fade,
+      legs: d.legs.map((l) => ({ node: nodes[l.node], phase: l.phase, at: new V3().setFromMatrixPosition(nodes[l.node].matrix) })),
+      crown: new V3(0, 1, 0), sway: 0, sinceLunge: (d.phase * 2.3) % LUNGE_EVERY, runners: [], lit: false,
+      segLength, surgeOut: 0, entry: null, hidden: !!d.hidden, fade: owner[d.node].fade,
       solids: solidsByDragon[k], points: [], strike: 0, jawOpen: 0,
     };
   });
@@ -486,45 +615,59 @@ export async function createVesper(canvas, opts = {}) {
     }
     return out;
   }
-  const UP = new V3(0, 1, 0), ZUP = new V3(0, 0, 1);
-  function buildBody(d, points, t) {
-    // MeshBuilder.tube with the dragon's radius and its dark back, emerald flanks and gold belly.
-    const n = N, path = points.slice(0, n);
-    const tang = path.map((_, i) => new V3().subVectors(path[Math.min(i + 1, n - 1)], path[Math.max(i - 1, 0)]).normalize());
-    let normal = new V3().crossVectors(tang[0], Math.abs(tang[0].y) < 0.9 ? UP : new V3(1, 0, 0)).normalize();
-    let arc = 0, v = 0;
-    const along = K_BODY, around = 24 / DC.rows, offset = -t * 0.1;
-    const dir = new V3(), binormal = new V3();
-    for (let i = 0; i < n; i++) {
-      if (i > 0) arc += path[i].distanceTo(path[i - 1]);
-      const tt = tang[i];
-      normal.addScaledVector(tt, -normal.dot(tt)).normalize();
-      binormal.crossVectors(tt, normal);
-      const s = i / (n - 1), r = bodyRadius(s);
-      const plate = (Math.round(s * (N - 1)) % 2 === 0) ? 1 : 0.68;
-      for (let j = 0; j <= SIDES; j++) {
-        const th = j / SIDES * 2 * Math.PI;
-        dir.copy(normal).multiplyScalar(Math.cos(th)).addScaledVector(binormal, Math.sin(th));
-        d.posA[v * 3] = path[i].x + dir.x * r; d.posA[v * 3 + 1] = path[i].y + dir.y * r; d.posA[v * 3 + 2] = path[i].z + dir.z * r;
-        // bodyShade
-        let k = smoothstep(0.3, 0.92, dir.y);
-        let cr = mix(flank.x, dorsal.x, k), cg = mix(flank.y, dorsal.y, k), cb = mix(flank.z, dorsal.z, k);
-        k = smoothstep(-0.3, -0.72, dir.y);
-        cr = mix(cr, belly.x * plate, k); cg = mix(cg, belly.y * plate, k); cb = mix(cb, belly.z * plate, k);
-        d.colA[v * 4] = cr; d.colA[v * 4 + 1] = cg; d.colA[v * 4 + 2] = cb; d.colA[v * 4 + 3] = 1;
-        d.uvA[v * 2] = arc * along + offset; d.uvA[v * 2 + 1] = j / SIDES * around;
-        v++;
-      }
+  const UP = new V3(0, 1, 0);
+  /** `u` without whatever of it runs along `t`. */
+  const across = (u, t) => u.addScaledVector(t, -u.dot(t));
+  /** `u` leant towards the sky by up to `share`: less the steeper `t` is. (Spine.upright) */
+  function upright(u, t, share) {
+    const sky = across(UP.clone(), t), flat = sky.lengthSq();
+    return u.addScaledVector(sky.sub(u), share * flat).add(new V3(0, 1e-6, 0)).normalize();
+  }
+  const heading = (line, i) => new V3().subVectors(line[Math.max(i - 1, 0)], line[Math.min(i + 1, line.length - 1)]).add(new V3(0, 0, 1e-6)).normalize();
+  function buildBody(d, s) {
+    // The skin round the spine, on a smooth curve through its segments. (DragonSkin.geometry)
+    const last = N - 1, mid = [], right = [], up = [];
+    for (let ring = 0; ring < RINGS; ring++) {
+      const i = Math.min(Math.floor(ring / BETWEEN), last - 1), f = (ring - i * BETWEEN) / BETWEEN, f2 = f * f, f3 = f2 * f;
+      const p0 = s.at[Math.max(i - 1, 0)], p1 = s.at[i], p2 = s.at[i + 1], p3 = s.at[Math.min(i + 2, last)];
+      const on = (a) => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * f + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * f2 + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * f3);
+      mid.push(new V3(on('x'), on('y'), on('z')));
+      const t = new V3().lerpVectors(s.ahead[i], s.ahead[i + 1], f).normalize();
+      const u = across(new V3().lerpVectors(s.up[i], s.up[i + 1], f), t).normalize();
+      up.push(u);
+      right.push(new V3().crossVectors(u, t));
+    }
+    const P = d.posA, Q = d.nrmA;
+    for (let v = 0, j = 0; v < skinVerts; v++, j = j + 1 === ROUND ? 0 : j + 1) {
+      const ring = skinRing[v], m = mid[ring], x = right[ring], y = up[ring], r = girth[ring], a = roundX[j], b = roundY[j], k = v * 3;
+      const nx = x.x * a + y.x * b, ny = x.y * a + y.y * b, nz = x.z * a + y.z * b;
+      Q[k] = nx; Q[k + 1] = ny; Q[k + 2] = nz;
+      P[k] = m.x + nx * r; P[k + 1] = m.y + ny * r; P[k + 2] = m.z + nz * r;
     }
     d.geo.attributes.position.needsUpdate = true;
-    d.geo.attributes.vcol.needsUpdate = true;
-    d.geo.attributes.uv.needsUpdate = true;
+    d.geo.attributes.normal.needsUpdate = true;
+    // A light running down it from the head on the first beat of each bar.
+    if (d.runners.length || d.lit) {
+      const light = girth.map((_, ring) => d.runners.reduce((sum, l) => {
+        const far = (ring / (RINGS - 1) - (l.age / RUN_FOR * 1.3 - 0.12)) / 0.085;
+        return sum + l.light * Math.exp(-far * far);
+      }, 1));
+      for (let v = 0; v < skinVerts; v++) {
+        const l = light[skinRing[v]], k = v * 4;
+        d.colA[k] = skinColour[k] * l; d.colA[k + 1] = skinColour[k + 1] * l; d.colA[k + 2] = skinColour[k + 2] * l;
+      }
+      d.geo.attributes.vcol.needsUpdate = true;
+      d.lit = d.runners.length > 0;
+    }
   }
-  const SPEED = DC.speed;
+  const SPEED = DC.speed, headSize = new V3(DC.headScale, DC.headScale, DC.headScale);
+  const e3 = new THREE.Euler(), tmpM = new THREE.Matrix4();
   function updateDragon(d, t, dt, surge, jawOpen, build = true) {
     d.headS += dt * SPEED * (1 + 0.6 * surge);
     d.ripple += dt * (3.6 + 1.6 * surge);
-    let p = pathPoint(d, d.headS, t);
+    d.sway += dt;
+    d.sinceLunge = (d.sinceLunge + dt) % LUNGE_EVERY;
+    let p = pathPoint(d, d.headS, d.sway);
     if (d.entry) {
       const e = d.entry;
       if (t < e.start) { d.hidden = true; return; }
@@ -538,42 +681,52 @@ export async function createVesper(canvas, opts = {}) {
       p.addScaledVector(e.offset, 1 - ease);
       if (u >= 1) d.entry = null;
     }
-    if (!d.trail.length) fillTrail(d, p, new V3().subVectors(p, pathPoint(d, d.headS + 0.05, t)).normalize());
+    if (!d.trail.length) fillTrail(d, p, new V3().subVectors(p, pathPoint(d, d.headS + 0.05, d.sway)).normalize());
     advanceTrail(d, p);
     d.calm = d.entry == null ? Math.min(d.calm + dt / 1.5, 1) : 0;
-    const cycle = ((t + d.phase * 2.3) % 6.5 + 6.5) % 6.5;
-    const u = cycle / 1.5;
-    const calm = d.calm;
+    const u = d.sinceLunge / 1.5, calm = d.calm;
     const strike = u < 1 ? Math.pow(Math.sin(Math.PI * u), 2) * calm * calm * (3 - 2 * calm) : 0;
     d.strike = strike;
-    const points = bodyPoints(d, N + 1);
-    const lateral = new V3(), fwd = new V3();
-    for (let i = 0; i < points.length; i++) {
-      fwd.subVectors(points[Math.max(i - 1, 0)], points[Math.min(i + 1, points.length - 1)]).add(new V3(0, 1e-5, 0)).normalize();
-      lateral.crossVectors(fwd, UP);
-      if (lateral.length() < 0.2) lateral.crossVectors(fwd, new V3(1, 0, 0));
-      lateral.normalize();
-      const x = i / N;
-      const wave = Math.sin(i * 0.3 - d.ripple);
-      points[i].addScaledVector(lateral, 0.08 * wave * smoothstep(0, 0.15, x));
-      points[i].y += 0.045 * Math.cos(i * 0.22 - t * 2.6) * smoothstep(0, 0.2, x);
+    // The line it has swum, with any sudden bend spread over its neighbours.
+    let line = bodyPoints(d, N + 1);
+    for (let pass = 0; pass < 3; pass++) {
+      const was = line;
+      line = was.map((q, i) => (i === 0 || i === was.length - 1 ? q : q.clone().multiplyScalar(2).add(was[i - 1]).add(was[i + 1]).multiplyScalar(0.25)));
     }
-    d.points = points;
-    if (build && d.fade.value > 0.001 && !d.hidden) buildBody(d, points, t);
-    for (let i = 0; i < d.segments.length; i++) {
-      const ahead = i === 0 ? new V3().subVectors(points[0], points[1]).add(points[0]) : points[i - 1];
-      const dir = new V3().subVectors(ahead, points[i]).normalize();
-      const up = Math.abs(dir.y) > 0.95 ? ZUP : UP;
-      lookMatrix(d.segments[i].matrix, points[i], ahead, up);
+    // Which way each part of it faces, carried down the body from the back of its neck so that nothing spins
+    // where it climbs; then the ripple, from side to side and gently up and down. (Spine)
+    const neck = new V3().subVectors(line[0], line[1]).normalize();
+    d.crown = upright(across(d.crown, neck).normalize(), neck, Math.min(dt * 3, 1));
+    const s = { at: line, ahead: line.map((_, i) => heading(line, i)), up: [] };
+    let back = d.crown.clone();
+    for (const along of s.ahead) { back = upright(across(back.clone(), along), along, 0.12); s.up.push(back); }
+    s.at = line.map((q, i) => {
+      const x = i / N, right = new V3().crossVectors(s.up[i], s.ahead[i]);
+      const o = q.clone().addScaledVector(right, -0.08 * Math.sin(i * 0.3 - d.ripple) * smoothstep(0, 0.15, x));
+      o.y += 0.045 * Math.cos(i * 0.22 - d.sway * 2.6) * smoothstep(0, 0.2, x);
+      return o;
+    });
+    s.ahead = s.at.map((_, i) => heading(s.at, i));
+    s.up = s.up.map((q, i) => across(q.clone(), s.ahead[i]).normalize());
+    d.points = s.at;
+    for (const l of d.runners) l.age += dt;
+    d.runners = d.runners.filter((l) => l.age <= RUN_FOR);
+    if (build && d.fade.value > 0.001 && !d.hidden) buildBody(d, s);
+    const right = new V3();
+    d.segments.forEach((seg, i) => {
+      seg.matrix.makeBasis(right.crossVectors(s.up[i], s.ahead[i]), s.up[i], s.ahead[i]).setPosition(s.at[i]);
+    });
+    for (const l of d.legs) {                         // an unhurried paddle, in step with the ripple
+      const a = d.ripple * 0.5 + l.phase;
+      l.node.matrix.makeRotationFromEuler(e3.set(0.17 * Math.sin(a), 0, 0.05 * Math.cos(a), 'XYZ')).setPosition(l.at);
     }
-    const forward = new V3().subVectors(points[0], points[1]).normalize();
-    const c = clearance.centre;
-    const toRose = new V3(c.x, points[0].y, c.z).sub(points[0]).normalize();
-    const aim = forward.clone().addScaledVector(toRose, 0.5 * strike).normalize();
-    const up = Math.abs(aim.y) > 0.95 ? ZUP : UP;
-    const hp = points[0].clone().addScaledVector(forward, 0.08).addScaledVector(toRose, 0.04 * strike);
-    const at = hp.clone().add(aim).addScaledVector(up, 0.06 * Math.sin(t * 1.3 + d.phase) - 0.12 * strike);
-    lookMatrix(d.head.matrix, hp, at, up, DC.headScale);
+    const forward = s.ahead[0], top = s.up[0], c = clearance.centre;
+    const toRose = new V3(c.x, s.at[0].y, c.z).sub(s.at[0]).normalize();
+    const aim = forward.clone().addScaledVector(toRose, 0.5 * strike)
+      .addScaledVector(top, 0.06 * Math.sin(d.sway * 1.3 + d.phase) - 0.12 * strike).normalize();
+    const headUp = across(top.clone(), aim).normalize();
+    const hp = s.at[0].clone().addScaledVector(forward, 0.08).addScaledVector(toRose, 0.04 * strike);
+    d.head.matrix.makeBasis(right.crossVectors(headUp, aim), headUp, aim).scale(headSize).setPosition(hp);
     d.headPos = hp;
     tmpM.makeRotationX(0.2 + 0.4 * Math.max(jawOpen, strike));
     d.jaw.matrix.makeTranslation(d.jawPos.x, d.jawPos.y, d.jawPos.z).multiply(tmpM);
@@ -710,15 +863,16 @@ export async function createVesper(canvas, opts = {}) {
   }
 
   // The page's bloom spreads wider than the app's: a gentler lift keeps the petals' words readable on the beat.
-  const BEAT_LIFT = 0.86;
+  // Only the burst on the last second lets go of all that (S.blaze).
+  const BEAT_LIFT = 0.86, HALO = { base: 0.65, beat: 0.45, blaze: 2.6 };
 
   // ---- State the story drives
   const S = {
     time: json.time, flow: 0,
     yaw: 0, spin: 0, yawExtra: 0,
     pulse: 0, kick: 0, sure: 0.8, waveStart: -10, waveStrength: 0, lastBar: -10, ripple: 0,
-    surge: 0, surgeGoal: 0, surgeVel: 0, turn: 1,
-    bloomBase: json.bloom.base, bloomBeat: json.bloom.beat * BEAT_LIFT,
+    surge: 0, surgeGoal: 0, surgeVel: 0, blaze: 0, turn: 1,
+    bloomBase: json.bloom.base * HALO.base, bloomBeat: json.bloom.beat * HALO.beat,
   };
   // The holder's yaw and the bloom's spin at export time, so the first frame matches the app.
   {
@@ -758,7 +912,7 @@ export async function createVesper(canvas, opts = {}) {
 
   const bloomWorld = new V3();
   const bloomRadius = fl.bloomRadius * holderScale.x;
-  const hm = new THREE.Matrix4(), rm = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler();
+  const hm = new THREE.Matrix4(), rm = new THREE.Matrix4(), q = new THREE.Quaternion();
 
   const growScale = new V3(), tumble = new THREE.Matrix4(), fallM = new THREE.Matrix4(), parentInv = new THREE.Matrix4();
   function updateFlower(dt, instant) {
@@ -802,15 +956,16 @@ export async function createVesper(canvas, opts = {}) {
     nodes[fl.flower].localToWorld(bloomWorld.copy(bloomLocal));
   }
 
+  const sendLight = (light) => dragons.forEach((d) => { if (!d.hidden) d.runners.push({ age: 0, light }); });
   /** Glow on the beat: `strength` 0…1, `bar` on the first of four. (BloomScene.applyBeat) */
   function beat(strength, bar) {
     const st = clamp(strength, 0, 1);
     S.kick = Math.min(1, Math.max(S.kick, json.beat.softest + (1 - json.beat.softest) * st));
-    if (bar) { S.waveStart = S.time; S.waveStrength = 0.6 + 0.4 * st; S.lastBar = S.time; S.ripple = 0.55 + 0.45 * st; }
+    if (bar) { S.waveStart = S.time; S.waveStrength = 0.6 + 0.4 * st; S.lastBar = S.time; S.ripple = 0.55 + 0.45 * st; sendLight(0.5 + 0.7 * st); }
   }
   /** The burst: everything flares, light sweeps up, a big ripple, the dragons surge. (applyDrop) */
   function burst() {
-    S.kick = 1; S.waveStart = S.time; S.waveStrength = 1.3; S.lastBar = S.time; S.ripple = 1.4; S.surgeGoal = 1;
+    S.kick = 1; S.waveStart = S.time; S.waveStrength = 1.3; S.lastBar = S.time; S.ripple = 1.4; S.surgeGoal = 1; S.blaze = 1; sendLight(1.6);
   }
   function breathe(k) {
     const d = dragons[k];
@@ -821,7 +976,7 @@ export async function createVesper(canvas, opts = {}) {
   /** Put the dragons straight onto their paths, already swimming (no fly-in). */
   function settleDragons(seconds = 4) {
     const n = Math.round(seconds * 30);
-    for (const d of dragons) { d.entry = null; d.hidden = false; d.trail = []; d.calm = 1; d.fade.value = 1; }
+    for (const d of dragons) { d.entry = null; d.hidden = false; d.trail = []; d.crown = new V3(0, 1, 0); d.calm = 1; d.fade.value = 1; }
     for (let i = 0; i < n; i++) {
       S.time += 1 / 30;
       for (const d of dragons) updateDragon(d, S.time, 1 / 30, 0, 0, i === n - 1);
@@ -835,7 +990,7 @@ export async function createVesper(canvas, opts = {}) {
     dragons.forEach((d, i) => {
       d.headS = turn + i * 2 * Math.PI / 3;
       const ahead = delays[i] + duration;
-      const arrive = pathPoint(d, d.headS + ahead * SPEED, S.time + ahead);
+      const arrive = pathPoint(d, d.headS + ahead * SPEED, d.sway + ahead);
       const rel = arrive.x - holderPos.x;
       let from;
       if (rel < -0.5) from = new V3(-6.8, arrive.y + r.range(-1.2, 1.2), r.range(-0.5, 1.6));
@@ -845,6 +1000,7 @@ export async function createVesper(canvas, opts = {}) {
         from = new V3(left ? -6.8 : 6.8, arrive.y + (top ? 3.4 : -3.0), Math.max(arrive.z, 0) + 1.6);
       }
       d.trail = [];
+      d.crown = new V3(0, 1, 0);
       d.hidden = true;
       d.calm = 0;
       d.entry = { start: S.time + delays[i], duration, from, offset: null };
@@ -937,7 +1093,9 @@ export async function createVesper(canvas, opts = {}) {
     S.surge += S.surgeVel * dt;
     S.pulse += (S.kick - S.pulse) * Math.min(dt * (12 + 18 * S.sure), 1);
     S.kick -= S.kick * Math.min(dt * 3.0, 1);
-    const glow = S.pulse * json.beat.gain * BEAT_LIFT;
+    S.blaze -= S.blaze * Math.min(dt * 1.7, 1);
+    const blaze = smoothstep(0, 0.8, S.blaze);
+    const glow = Math.max(S.pulse, blaze) * json.beat.gain * mix(BEAT_LIFT, 1.25, blaze);
     S.flow += dt * (0.12 + 0.7 * S.pulse);
     // The band of light: from below the screen up past the top of the flower in 0.75 s.
     let wave = 0, waveY = -100;
@@ -947,11 +1105,19 @@ export async function createVesper(canvas, opts = {}) {
       waveY = -2.5 + (hi + 2.5) * (1 - (1 - wu) * (1 - wu));
       wave = 0.8 * S.waveStrength * (1 - wu) * Math.min(1, wu * 10);
     }
-    U.pulse.value = glow; U.stemPulse.value = glow * STEM.pulse; U.wave.value = wave; U.waveY.value = waveY;
+    U.pulse.value = glow; U.stemPulse.value = glow * mix(LIFT.stem, 0.62, blaze); U.dragonPulse.value = glow * mix(LIFT.dragon, 0.6, blaze); U.wave.value = wave;
+    U.petalPulse.value = glow * fl.lift; U.petalWave.value = wave * (1 - 0.4 * fl.crowd);
+    const L = bud.light;                                // LittleBloom.setGlow: left alone at the end, it keeps a glow of its own
+    U.budPulse.value = glow * L.lift * (1 + 1.6 * blaze) + 0.3 * smoothstep(0.8, 1, bud.open) * Math.max(1 - glow, 0) * (1 - 0.6 * L.crowd);
+    U.budWave.value = wave * (1 - 0.4 * L.crowd);
+    U.budGain.value = mix(L.shutGain, L.gain, smoothstep(0.1, 0.7, bud.open)) * SHARE.bud * exposure;
+    U.waveY.value = waveY;
     S.spin += dt * 0.06 * S.turn;
     S.yaw += dt * 0.11 * S.turn;
     updateFlower(dt, frozen);
     updateIntro();
+    openBud(dt, frozen);
+    bud.veil.visible = !bootParts;
     for (const d of dragons) {
       d.surgeOut = 0.18 * Math.max(S.surge, 0);
       d.jawOpen -= d.jawOpen * Math.min(dt * 1.4, 1);
@@ -959,24 +1125,35 @@ export async function createVesper(canvas, opts = {}) {
       d.root.visible = !d.hidden;
       // DragonNode.setGlow: the eyes flare most on the beat, the nostrils glow, the teeth a little.
       for (const s of d.solids) {
-        const k = s.base.gain > 2 ? 2.2 : s.base.gain > 1.12 ? 0.6 : 2;
+        const k = s.base.gain > 1.7 ? 2.2 : s.base.gain < 1.3 ? 0.6 : 2;
         s.mat.uniforms.pulse.value = glow * k;
       }
     }
     updateFire(dt);
     const bu = backdrop.material.uniforms;
     bu.beat.value = S.pulse; bu.flow.value = S.flow; bu.ring.value = Math.min(t - S.lastBar, 5); bu.ripple.value = S.ripple;
-    bloom.strength = bloomStrength(S.bloomBase + S.bloomBeat * S.pulse) * exposure;
+    bloom.strength = bloomStrength(S.bloomBase + S.bloomBeat * (S.pulse + HALO.blaze * blaze)) * exposure;
   }
   // SceneKit's bloom intensity → UnrealBloomPass strength (matched by eye against the app).
   let bloomGain = 0.9;
   const bloomStrength = (intensity) => intensity * bloomGain;
 
+  const budMid = new V3(), pivotAt = new V3();
+  /** Where the bloom and the small flower are from here: their front petals stand out. (FlowerNode.setDepth) */
+  function setDepth() {
+    const pivot = nodes[fl.pivot].matrixWorld, L = bud.light;
+    U.petalZ.value = pivotAt.setFromMatrixPosition(pivot).applyMatrix4(camera.matrixWorldInverse).z;
+    U.petalReach.value = (2 - 1.4 * fl.crowd) * holderScale.x;
+    budMid.copy(budTip).addScaledVector(budAxis, 0.5 * L.length * (1 - 0.6 * bud.open));
+    U.budZ.value = nodes[fl.flower].localToWorld(budMid).applyMatrix4(camera.matrixWorldInverse).z;
+    U.budReach.value = mix(L.radius, (2 - 1.4 * L.crowd) * L.size, bud.open) * holderScale.x;
+  }
   const projected = new V3();
   /** Render with the camera where the story put it. */
   function render() {
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
+    setDepth();
     // The backdrop knows which way the camera faces and where the bloom is on screen.
     const front = new V3(0, 0, -1).transformDirection(camera.matrixWorld);
     backdrop.material.uniforms.heading.value = Math.atan2(front.x, -front.z);
@@ -1004,6 +1181,9 @@ export async function createVesper(canvas, opts = {}) {
     resize, step, render, beat, burst, breathe, flyIn, hideDragons, settleDragons, startIntro, finishIntro,
     get introRunning() { return !!bootParts; },
     releasePetal, restorePetal,
+    /** How far the bud beside the flower should be open (0…1); it gets there in its own time. */
+    setBud(goal) { bud.goal = goal; },
+    get budOpen() { return bud.open; },
     isReleased: (k) => petalState[k].released,
     get petalCount() { return petals.length; },
     setBackdrop(c0, c1) { backdrop.material.uniforms.c0.value.set(...c0); backdrop.material.uniforms.c1.value.set(...c1); },
