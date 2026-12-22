@@ -215,6 +215,10 @@ public enum WebExport {
             guard let pos = floats(vs, count: 3, scale: scale) else { return [] }
             let col = g.sources(for: .color).first.flatMap { $0.vectorCount == vc ? floats($0, count: 4) : nil } ?? -1
             let uv = g.sources(for: .texcoord).first.flatMap { $0.vectorCount == vc ? floats($0, count: 2) : nil } ?? -1
+            // Which way the surface faces, only where a material is lit by it (the stem).
+            let lit = g.materials.contains { (($0.value(forKey: "tube") as? NSNumber)?.floatValue ?? 0) > 0 }
+            let nrm = !lit ? -1 : g.sources(for: .normal).first.flatMap { $0.vectorCount == vc ? floats($0, count: 3) : nil } ?? -1
+            if lit, nrm < 0 { summary.notes.append("a lit tube without normals") }
             var ids: [Int] = []
             for (e, el) in g.elements.enumerated() {
                 guard el.primitiveType == .triangles else {
@@ -238,7 +242,7 @@ public enum WebExport {
                 }
                 let mat = g.materials.isEmpty ? -1 : material(g.materials[e % g.materials.count])
                 ids.append(meshes.count)
-                meshes.append(["vc": vc, "ic": n, "pos": pos, "col": col, "uv": uv, "idx": ioff,
+                meshes.append(["vc": vc, "ic": n, "pos": pos, "col": col, "uv": uv, "nrm": nrm, "idx": ioff,
                                "i16": small, "mat": mat])
                 summary.meshes += 1; summary.triangles += n / 3
             }
@@ -263,6 +267,7 @@ public enum WebExport {
                 e["gain"] = num("gain") ?? 3.4; e["hot"] = num("hot") ?? 1.6
                 e["tint"] = vec("tintMul") ?? [1, 1, 1]
                 e["texScale"] = [Float(t.m11), Float(t.m22)]
+                e["tube"] = num("tube") ?? 0
             } else if shader.contains("tintMul") {
                 e["kind"] = "solid"
                 e["gain"] = num("gain") ?? 1; e["tint"] = vec("tintMul") ?? [1, 1, 1]
