@@ -5,7 +5,7 @@
 // so scrolling back up restores every scene.
 
 import * as THREE from 'three';
-import { createVesper, clamp, smoothstep, mix } from './vesper3d.js';
+import { createVesper, clamp, smoothstep, mix } from './vesper3d.js?v=2';
 
 const V3 = THREE.Vector3;
 const root = document.documentElement;
@@ -400,7 +400,7 @@ async function main() {
   function diveShot() {
     const L = shape();
     const bc = v.bloomWorld;
-    const pos = new V3(-0.2, 0.76, 1.7).add(bc), look = new V3(-0.15, 0.46, 0.3).add(bc);
+    const pos = new V3(-0.2, 0.57, 1.7).add(bc), look = new V3(-0.15, 0.27, 0.3).add(bc);
     if (L.portrait) pos.add(new V3(0, 0.15, 0.45));
     if (!still) pos.add(new V3(0.05 * Math.sin(S.time * 0.21), 0.03 * Math.sin(S.time * 0.17), 0));
     return { pos, look, fov: L.portrait ? 38 : 30, ox: L.portrait ? 0 : 0.3, oy: L.portrait ? 0.2 : 0, near: 0.03, scrim: 0.86, exposure: 0.5 };

@@ -39,8 +39,10 @@ attribute vec4 vcol;
 varying vec4 vColor;
 varying vec2 vUv;
 varying vec3 vWorld;
+varying vec3 vNormal;
 void main() {
   vColor = vcol;
+  vNormal = normalMatrix * normal;                   // only the stem's meshes come with normals
   vUv = uv * texScale;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
@@ -51,11 +53,12 @@ void main() {
 // channel is brightness × coverage, as SceneKit's was.
 const WORDS_FRAG = /* glsl */`
 uniform sampler2D map;
-uniform float gain, hot, pulse, reveal, wave, waveY, fade;
+uniform float gain, hot, pulse, reveal, wave, waveY, fade, tube;
 uniform vec3 tintMul;
 varying vec4 vColor;
 varying vec2 vUv;
 varying vec3 vWorld;
+varying vec3 vNormal;
 void main() {
   vec4 t = texture2D(map, vUv);
   float a = t.a * vColor.a;
@@ -74,6 +77,10 @@ void main() {
   float dy = (vWorld.y - waveY) / 0.3;               // squared by hand: pow() of a negative is undefined
   float band = wave * exp(-dy * dy);
   float g = gain * (1.0 + pulse + band * 1.4);
+  if (tube > 0.0) {                                  // the stem: lit from the upper left, so it looks round
+    float key = max(dot(normalize(vNormal), vec3(-0.6, 0.45, 0.66)), 0.0);
+    g *= mix(1.0, 0.5 + 1.1 * key * key, tube);
+  }
   vec3 col = tint * lum * g + mix(tint, vec3(1.0), 0.6) * burn * hot * (1.0 + 1.6 * pulse + band) * a;
   col += mix(tint, vec3(1.0), 0.45) * lum * (0.55 * pulse + 0.8 * band);
   col += mix(normalize(tint + 0.001) * 1.7, vec3(1.0), 0.55) * flash * 2.4 * a;
@@ -207,6 +214,10 @@ function loadTexture(url, renderer, repeat) {
 // ---------------------------------------------------------------------------------------------
 // The scene
 
+// Raise this with every new export (and the preloads in index.html), so a browser never pairs an old
+// scene.json with a new scene.bin.
+const SCENE_VERSION = '?v=2';
+
 /**
  * Builds the scene into `canvas`. Resolves to a controller the story drives every frame.
  * opts: { base: 'scene/', mobile: bool }
@@ -220,15 +231,15 @@ export async function createVesper(canvas, opts = {}) {
   renderer.setClearColor(0x000000, 1);
 
   const [json, bin] = await Promise.all([
-    fetch(base + 'scene.json').then((r) => { if (!r.ok) throw new Error('scene.json'); return r.json(); }),
-    loadBin(base + 'scene.bin'),
+    fetch(base + 'scene.json' + SCENE_VERSION).then((r) => { if (!r.ok) throw new Error('scene.json'); return r.json(); }),
+    loadBin(base + 'scene.bin' + SCENE_VERSION),
   ]);
   const textures = await Promise.all(json.textures.map((t, i) =>
     loadTexture(base + t.file, renderer, i !== json.fire.sheet)));
 
   // Shared uniforms: the beat's glow and the band of light reach everything at once.
   const U = {
-    pulse: { value: 0 }, wave: { value: 0 }, waveY: { value: -100 },
+    pulse: { value: 0 }, stemPulse: { value: 0 }, wave: { value: 0 }, waveY: { value: -100 },
     reveal: { value: 1000 }, solidPulse: { value: 0 },
   };
 
@@ -241,6 +252,7 @@ export async function createVesper(canvas, opts = {}) {
           map: { value: textures[m.tex] }, texScale: { value: new THREE.Vector2(m.texScale[0], m.texScale[1]) },
           gain: { value: m.gain }, hot: { value: m.hot }, tintMul: { value: new V3(...m.tint) },
           pulse: U.pulse, wave: U.wave, waveY: U.waveY, reveal: { value: 1000 }, fade: { value: 1 },
+          tube: { value: m.tube ?? 0 },
         },
         transparent: true, premultipliedAlpha: true, blending: THREE.NormalBlending,
         depthWrite: m.depthWrite, side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
@@ -258,13 +270,26 @@ export async function createVesper(canvas, opts = {}) {
   // How bright the words glow, all at once: turned down for close-ups, where many rows overlap.
   const wordGains = proto.filter(isWords).map((m) => ({ u: m.uniforms.gain, base: m.uniforms.gain.value }));
   let exposure = 1;
+  // The page's bloom pass weighs green far above pink, so at the petals' brightness the stem and leaves
+  // would blur into a neon haze: they are drawn dimmer here, and lift less on the beat.
+  const STEM = { gain: 0.62, pulse: 0.55 };
+  const stemGains = new Map();
+  function stemGain(i) {
+    if (!stemGains.has(i)) {
+      const base = proto[i].uniforms.gain.value * STEM.gain, u = { value: base };
+      wordGains.push({ u, base });
+      stemGains.set(i, u);
+    }
+    return stemGains.get(i);
+  }
   /** A copy of material `i` with its own fade (and, for the flower, the shared reveal). */
-  function instance(i, fade, reveal) {
+  function instance(i, fade, reveal, stem = false) {
     const m = proto[i].clone();
     m.uniforms = { ...proto[i].uniforms, fade };
     if (isWords(m)) {
       m.uniforms.pulse = U.pulse; m.uniforms.wave = U.wave; m.uniforms.waveY = U.waveY;
       m.uniforms.reveal = reveal ?? { value: 1000 };
+      if (stem) { m.uniforms.gain = stemGain(i); m.uniforms.pulse = U.stemPulse; }
     }
     return m;
   }
@@ -277,6 +302,7 @@ export async function createVesper(canvas, opts = {}) {
                                        : new THREE.BufferAttribute(new Float32Array(m.vc * 4).fill(1), 4));
     g.setAttribute('uv', m.uv >= 0 ? new THREE.BufferAttribute(new Float32Array(bin, m.uv, m.vc * 2), 2)
                                     : new THREE.BufferAttribute(new Float32Array(m.vc * 2), 2));
+    if (m.nrm >= 0) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(bin, m.nrm, m.vc * 3), 3));
     g.setIndex(new THREE.BufferAttribute(m.i16 ? new Uint16Array(bin, m.idx, m.ic) : new Uint32Array(bin, m.idx, m.ic), 1));
     g.computeBoundingSphere();
     return g;
@@ -302,7 +328,8 @@ export async function createVesper(canvas, opts = {}) {
   const reveal = { value: 1000 };
   const mark = (i, tag) => { owner[i] = tag; json.nodes.forEach((n, k) => { if (n.p === i) mark(k, tag); }); };
   const fl = json.flower;
-  mark(fl.holder, { kind: 'flower', fade: flowerFade });
+  mark(fl.holder, { kind: 'stem', fade: flowerFade });
+  mark(fl.pivot, { kind: 'flower', fade: flowerFade });
   fl.petals.forEach((p, k) => mark(p.node, { kind: 'petal', k, fade: { value: 1 } }));
   json.dragons.forEach((d, k) => mark(d.node, { kind: 'dragon', k, fade: { value: 1 } }));
   const solidsByDragon = json.dragons.map(() => []);
@@ -311,7 +338,7 @@ export async function createVesper(canvas, opts = {}) {
     const tag = owner[i] ?? { kind: 'flower', fade: flowerFade };
     for (const id of n.g) {
       const mi = json.meshes[id].mat;
-      const mat = instance(mi, tag.fade, tag.kind === 'dragon' ? null : reveal);
+      const mat = instance(mi, tag.fade, tag.kind === 'dragon' ? null : reveal, tag.kind === 'stem');
       if (tag.kind === 'dragon' && !isWords(mat)) solidsByDragon[tag.k].push({ mat, base: json.materials[mi] });
       const mesh = new THREE.Mesh(geometries[id], mat);
       mesh.matrixAutoUpdate = false;
@@ -914,7 +941,7 @@ export async function createVesper(canvas, opts = {}) {
       waveY = -2.5 + (hi + 2.5) * (1 - (1 - wu) * (1 - wu));
       wave = 0.8 * S.waveStrength * (1 - wu) * Math.min(1, wu * 10);
     }
-    U.pulse.value = glow; U.wave.value = wave; U.waveY.value = waveY;
+    U.pulse.value = glow; U.stemPulse.value = glow * STEM.pulse; U.wave.value = wave; U.waveY.value = waveY;
     S.spin += dt * 0.06 * S.turn;
     S.yaw += dt * 0.11 * S.turn;
     updateFlower(dt, frozen);
