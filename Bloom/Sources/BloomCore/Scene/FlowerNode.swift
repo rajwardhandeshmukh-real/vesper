@@ -50,7 +50,7 @@ public final class FlowerNode: SCNNode {
         leafWords.setValue(NSNumber(value: Float(0)), forKey: "rim")
         leafWords.setValue(NSNumber(value: Float(3.7)), forKey: "gain")
         super.init()
-        words.setValue(NSNumber(value: 5.2 - 1.8 * crowd - 0.9 * smoothstep(10.5, 13, Self.layers(plan))), forKey: "gain")
+        words.setValue(NSNumber(value: Self.gain(plan)), forKey: "gain")
         headPivot.simdOrientation = Self.headTurn(plan)
         addChildNode(headPivot)
         headPivot.addChildNode(spinNode)
@@ -110,6 +110,18 @@ public final class FlowerNode: SCNNode {
             return r / sqrt(1 + lean * lean)
         }
 
+        /// How much of their light the words keep there: along the sides, where the rows all run together
+        /// into the base, they fade out instead of being squeezed into long bright streaks.
+        func keep(_ a: Float) -> Float { smoothstep(0.14, 0.4, rowGap(a)) }
+
+        /// How much of a full round petal's light this one gives (a slender one has far less to give).
+        var light: Float {
+            (0..<24).reduce(0) { sum, i in
+                let a = (Float(i) + 0.5) / 12 - 1, r = radius(a)
+                return sum + r * r * keep(a)
+            } / 24 * sp.spread * sp.length * sp.length
+        }
+
         private func midline(_ t: Float) -> (Float, Float, Float) {
             let x = min(max(t, 0), 1) * Float(Self.steps)
             let i = min(Int(x), Self.steps - 1), f = x - Float(i)
@@ -156,10 +168,8 @@ public final class FlowerNode: SCNNode {
         mb.surface(rows: rows, cols: cols, twoSided: false, thickness: 0, position: { u, v in
             surf.point(0.04 + 0.96 * u, v)
         }, color: { u, v in
-            // Along the sides, where the rows all run together into the base, the words fade out instead of
-            // being squeezed into long bright streaks.
             var c = color(0.04 + 0.96 * u, v)
-            c.w = smoothstep(0.14, 0.4, surf.rowGap(v))
+            c.w = surf.keep(v)
             return c
         }, uv: { u, v, _ in
             let s = 0.04 + 0.96 * u
@@ -170,11 +180,12 @@ public final class FlowerNode: SCNNode {
     // MARK: Petals
 
     /// A petal's colour, made light enough to glow: as bright as its hue can be, and the blues, which hardly
-    /// shine to the eye even then, brighter still and a touch paler. The hue stays the album's.
-    static func lifted(_ c: SIMD3<Float>) -> SIMD3<Float> {
+    /// shine to the eye even then, a touch paler and (where they don't pile up in a crowd) brighter still.
+    /// The hue stays the album's.
+    static func lifted(_ c: SIMD3<Float>, crowd: Float = 0) -> SIMD3<Float> {
         let top = max(c.max(), 0.01), vivid = c / top * max(top, 0.92)
         let blue = max(vivid.z - max(vivid.x, vivid.y), 0)
-        return mixc(vivid, SIMD3(0.75, 0.9, 1), min(blue * 0.45, 0.24)) * (1 + 0.3 * blue)
+        return mixc(vivid, SIMD3(0.75, 0.9, 1), min(blue * 0.45, 0.24)) * (1 + 0.3 * blue * (1 - crowd))
     }
 
     /// How much of its light a colour keeps in a crowded bloom: yellows, greens and pale blues look far
@@ -184,13 +195,18 @@ public final class FlowerNode: SCNNode {
     }
 
     /// How crowded a bloom is: 0 for an open one, whose petals hardly overlap … 1 for one that is all layers
-    /// (a full rose). Petals behind petals add up their light, so in a crowd each gives a little less, and
+    /// (a rose). Petals behind petals add up their light, so in a crowd each gives a little less, and
     /// the ones behind less still.
-    static func crowd(_ plan: FlowerPlan) -> Float { smoothstep(1.5, 5, layers(plan)) }
-    /// How many petals deep the bloom is, on average.
+    static func crowd(_ plan: FlowerPlan) -> Float { smoothstep(0.5, 2.6, layers(plan)) }
+    /// How brightly the petals' words shine: less in a crowded bloom, less still in a packed one (a
+    /// ranunculus, a peony). An anemone's dozen broad petals leave no white-hot heart, so it can take more.
+    static func gain(_ plan: FlowerPlan) -> Float {
+        (7.2 - 2 * crowd(plan) - 0.7 * smoothstep(6, 12, layers(plan))) * (plan.kind == .anemone ? 1.2 : 1)
+    }
+    /// How many full round petals' worth of light lie over one another in the bloom, on average.
     static func layers(_ plan: FlowerPlan) -> Float {
         let reach = plan.petals.map(\.length).max() ?? 1
-        return plan.petals.reduce(0) { $0 + $1.spread * $1.length * $1.length } / (.pi * reach * reach)
+        return plan.petals.reduce(0) { $0 + PetalSurface($1).light } / (.pi * reach * reach)
     }
 
     private func buildPetals() {
@@ -199,11 +215,11 @@ public final class FlowerNode: SCNNode {
         let white = SIMD3<Float>(1, 0.96, 0.98)
         for sp in plan.petals {
             let shade = rng.range(0.85, 1.12)
-            let base = Self.lifted(mixc(outer, heart, pow(sp.depth, 0.8)))
+            let base = Self.lifted(mixc(outer, heart, pow(sp.depth, 0.8)), crowd: crowd)
             let vary = shade * (1 - max(crowd, 0.4) * (1 - Self.even(base)))
             let seed = rng.range(0, 100)
             var mb = MeshBuilder()
-            let glow = mixc(Self.lifted(heart), white, 0.2) * 1.15
+            let glow = mixc(Self.lifted(heart, crowd: crowd), white, 0.2) * 1.15
             Self.addSurface(&mb, sp, cols: 36, uOffset: rng.range(0, 1), vOffset: rng.range(0, 1)) { s, a in
                 var c = base * (0.5 + 0.5 * smoothstep(0, 0.75, s))
                 // Light wells up from the heart, and fine veins carry it out towards the rim.
@@ -391,7 +407,7 @@ public final class FlowerNode: SCNNode {
     /// Extra glow on the beat, the band of light sweeping up on each beat, and the launch reveal
     /// front (world heights).
     func setGlow(pulse: Float, reveal: Float, wave: Float = 0, waveY: Float = -100) {
-        for (m, lift) in [(words, 1 - 0.75 * crowd), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
+        for (m, lift) in [(words, 0.85 - 0.35 * crowd), (stemWords, Self.greenLift), (leafWords, Self.greenLift)] {
             m.setValue(NSNumber(value: pulse * lift), forKey: "pulse")
             m.setValue(NSNumber(value: reveal), forKey: "reveal")
             m.setValue(NSNumber(value: wave), forKey: "wave")

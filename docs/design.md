@@ -114,9 +114,11 @@ when chosen in System Settings.
   far side never show through backwards. Light wells up from the heart and runs out along fine veins;
   the petals nearest the viewer stand out from the ones behind. Down a petal's sides, where the rows run
   together, and on petals seen edge on, the words fade instead of being squashed into bright streaks.
-  Petal colours are lifted until they glow (blues most), and a crowded bloom (a full rose is five petals
-  deep, a lily not even one) gives less light per petal, so that it never burns out to white: a test
-  checks this in pink, green and blue albums on a full beat.
+  Petal colours are lifted until they glow (blues most). A crowded bloom (a ranunculus is eleven petals
+  deep, a rose three, a lily hardly any) gives less light per petal and lifts half as much on the beat, so
+  that its words don't drown in white. A test holds every flower, in pink, green, blue and amber albums, to
+  the light it gave in 1.2.0: clearly brighter at rest, as bright or brighter on a full beat, and never
+  more than a fifth of it plain white (only the most packed blooms on pale or blue albums come near that).
 - **Petals over the song:** the petals leave one at a time, evenly through the song (from a little after
   it starts), timed from Music's position and the song's length, so the last one has fallen and faded
   just as the song ends. Each drifts down at the pace that carries it from the bloom to below the flower

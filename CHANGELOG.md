@@ -7,7 +7,7 @@ All notable changes to Vesper. Versions follow [semantic versioning](https://sem
 More glow, better dragons and flowers, and a way back from a zoom.
 
 - **More glow.** The flower and the dragons shine clearly brighter, with a wider, softer halo. Dark and blue
-  albums make a glowing flower too, and even a full rose keeps its words on the strongest beat.
+  albums make a glowing flower too.
 - **Better dragons.** Emerald scales, a belly that burns like a furnace, a crest of blades along the back,
   heavier horns, slit eyes, a full tail fin, and legs that paddle. On each bar a light runs down the body
   from head to tail.
