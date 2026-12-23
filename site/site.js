@@ -43,6 +43,32 @@
     document.querySelectorAll("[data-turn]").forEach((el) => { el.textContent = "Swipe to turn the flower."; });
   }
 
+  // Copies text; says whether it worked. The second way is for browsers that refuse the first.
+  const copyText = async (text) => {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* the old way, below */ }
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.cssText = "position: fixed; top: 0; left: 0; opacity: 0; font-size: 16px";
+    document.body.append(box);
+    box.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch { /* no copying at all */ }
+    box.remove();
+    return done;
+  };
+
+  document.querySelectorAll("[data-copy]").forEach((el) => {
+    const label = el.querySelector("span"), usual = label.textContent;
+    let timer;
+    el.hidden = false;
+    el.addEventListener("click", async () => {
+      label.textContent = (await copyText(el.dataset.copy)) ? "Copied" : "Press and hold the ID to copy it";
+      clearTimeout(timer);
+      timer = setTimeout(() => { label.textContent = usual; }, 2500);
+    });
+  });
+
   // Vesper only runs on a Mac. Anywhere else a download would be a file you can't open, so the
   // buttons send this page to your Mac instead (AirDrop, Messages, Mail…), or copy its link.
   const ua = navigator.userAgent;
@@ -56,17 +82,7 @@
     const say = (text) => notes.forEach((el) => { el.textContent = text; });
     const copied = () => say("Link copied. Open it on your Mac to download Vesper.");
     const copy = async () => {
-      try { await navigator.clipboard.writeText(page); return copied(); } catch { /* the old way, below */ }
-      const box = document.createElement("textarea");
-      box.value = page;
-      box.setAttribute("readonly", "");
-      box.style.cssText = "position: fixed; top: 0; left: 0; opacity: 0; font-size: 16px";
-      document.body.append(box);
-      box.select();
-      let done = false;
-      try { done = document.execCommand("copy"); } catch { /* no copying at all: say the address */ }
-      box.remove();
-      if (done) copied(); else say("On your Mac, open " + page.replace(/^https?:\/\//, ""));
+      if (await copyText(page)) copied(); else say("On your Mac, open " + page.replace(/^https?:\/\//, ""));
     };
     document.querySelectorAll("[data-download]").forEach((el) => {
       el.href = page;
