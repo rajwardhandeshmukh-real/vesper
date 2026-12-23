@@ -240,7 +240,7 @@ function loadTexture(url, renderer, repeat) {
 
 // Raise this with every new export (and the preloads in index.html), so a browser never pairs an old
 // scene.json with a new scene.bin.
-const SCENE_VERSION = '?v=5';
+const SCENE_VERSION = '?v=6';
 
 /**
  * Builds the scene into `canvas`. Resolves to a controller the story drives every frame.
@@ -296,9 +296,9 @@ export async function createVesper(canvas, opts = {}) {
   // How bright the words glow, all at once: turned down for close-ups, where many rows overlap.
   const wordGains = proto.filter(isWords).map((m) => ({ u: m.uniforms.gain, base: m.uniforms.gain.value }));
   let exposure = 1;
-  // The page's bloom pass spreads wider than the app's, and weighs green far above pink: everything is drawn
+  // The page's bloom pass is stronger than the app's, and weighs green far above pink: everything is drawn
   // dimmer here, and the dragons, the stem and the leaves, which would blur into a neon haze, lift less on the beat.
-  const SHARE = { stem: 0.62, petal: 0.6, flower: 0.6, bud: 0.95, dragon: 0.95 }, LIFT = { stem: 0.38, dragon: 0.4 };
+  const SHARE = { stem: 0.62, petal: 0.6, flower: 0.6, bud: 0.95, dragon: 0.7 }, LIFT = { stem: 0.34, dragon: 0.32 };
   const gains = new Map();
   function gainOf(i, part) {
     const key = `${part} ${i}`;
@@ -837,8 +837,16 @@ export async function createVesper(canvas, opts = {}) {
     type: THREE.HalfFloatType, samples: 0,
   }));
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.9, 0.55, 0.5);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.9, 0, 0.5);
   composer.addPass(bloom);
+  // As in the app, the halo hugs the flower: its five widths, narrow to wide, weigh most in the middle, and the
+  // widest hardly count (they only fogged the backdrop). It can only grow so bright (`most`): it swells round the
+  // petals, but where they crowd it doesn't pile up into white and drown their words.
+  const halo = bloom.compositeMaterial, most = { value: 1 };
+  halo.uniforms.bloomFactors.value = [0.45, 0.9, 1.3, 0.35, 0.05];
+  halo.uniforms.most = most;
+  halo.fragmentShader = halo.fragmentShader.replace('void main()', 'uniform float most;\nvoid main()')
+    .replace(/\}\s*$/, `  gl_FragColor.rgb /= 1.0 + max(max(gl_FragColor.r, gl_FragColor.g), gl_FragColor.b) / most;\n}`);
   const vignette = new ShaderPass(VIGNETTE);
   composer.addPass(vignette);
   composer.addPass(new OutputPass());
@@ -862,9 +870,9 @@ export async function createVesper(canvas, opts = {}) {
     vignette.uniforms.aspect.value = camera.aspect;
   }
 
-  // The page's bloom spreads wider than the app's: a gentler lift keeps the petals' words readable on the beat.
+  // The page's bloom is stronger than the app's: a gentler lift keeps the petals' words readable on the beat.
   // Only the burst on the last second lets go of all that (S.blaze).
-  const BEAT_LIFT = 0.86, HALO = { base: 0.65, beat: 0.45, blaze: 2.6 };
+  const BEAT_LIFT = 0.86, HALO = { base: 0.87, beat: 0.72, blaze: 0.45, most: 0.95, burst: 1.7 };
 
   // ---- State the story drives
   const S = {
@@ -872,7 +880,7 @@ export async function createVesper(canvas, opts = {}) {
     yaw: 0, spin: 0, yawExtra: 0,
     pulse: 0, kick: 0, sure: 0.8, waveStart: -10, waveStrength: 0, lastBar: -10, ripple: 0,
     surge: 0, surgeGoal: 0, surgeVel: 0, blaze: 0, turn: 1,
-    bloomBase: json.bloom.base * HALO.base, bloomBeat: json.bloom.beat * HALO.beat,
+    bloomBase: json.bloom.base * HALO.base, bloomBeat: json.bloom.beat * HALO.beat, haloMost: HALO.most,
   };
   // The holder's yaw and the bloom's spin at export time, so the first frame matches the app.
   {
@@ -1132,6 +1140,7 @@ export async function createVesper(canvas, opts = {}) {
     updateFire(dt);
     const bu = backdrop.material.uniforms;
     bu.beat.value = S.pulse; bu.flow.value = S.flow; bu.ring.value = Math.min(t - S.lastBar, 5); bu.ripple.value = S.ripple;
+    most.value = mix(S.haloMost, HALO.burst, blaze);
     bloom.strength = bloomStrength(S.bloomBase + S.bloomBeat * (S.pulse + HALO.blaze * blaze)) * exposure;
   }
   // SceneKit's bloom intensity → UnrealBloomPass strength (matched by eye against the app).
