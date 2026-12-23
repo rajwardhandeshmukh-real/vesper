@@ -116,10 +116,12 @@ when chosen in System Settings.
   together, and on petals seen edge on, the words fade instead of being squashed into bright streaks.
   Petal colours are lifted until they glow (blues most). A crowded bloom (a ranunculus is eleven petals
   deep, a rose three, a lily hardly any) gives less light per petal, most of all from its inner petals, and
-  lifts half as much on the beat, while its rims shine brighter: lit all alike, petals behind petals add up to
-  one solid patch and the words drown. A test holds every flower, in pink, green, blue and amber albums, to
-  the light it gave in 1.2.0: clearly brighter at rest, as bright or brighter on a full beat, and never
-  more than a fifth of it plain white (only the most packed blooms on pale or blue albums come near that).
+  lifts about a third as much on the beat, while its outer rims shine brighter: lit all alike, petals behind
+  petals add up to one solid patch and the words drown. Its inner rims are held back too, the palest most: seen
+  from the side they lie one on another and ran into a white patch. A test holds every flower, in pink, green,
+  blue and amber albums, to the light it gave in 1.3.0: more light in all, a third more glow round the words at
+  rest, a quarter more on a full beat, a bigger jump between the two, and never as much as a quarter of it
+  plain white.
 - **Petals over the song:** the petals leave one at a time, evenly through the song (from a little after
   it starts), timed from Music's position and the song's length, so the last one has fallen and faded
   just as the song ends. Each drifts down at the pace that carries it from the bloom to below the flower
@@ -185,9 +187,13 @@ when chosen in System Settings.
   sliding along it and shrinking to a flicker. The scene moves on by whole screen refreshes
   (`FrameClock`), so an uneven or late frame never shows as a judder. Tests fly them through beats and
   bursts and check that nothing jerks, snaps, twitches or slides.
-- **Beat glow:** everything glows (camera bloom 1.6 in three widths, a tight halo inside softer ones, swelling to 2.5 on the
-  beat; the words themselves up to 2.35 times as bright). Even the softest beat gets 42% of that, so each
-  one can be seen. The stem and leaves take 72% of the lift: green looks far brighter than pink, and their
+- **Beat glow:** everything glows (camera bloom 2.3 in five widths, a tight halo inside softer ones, swelling to 4.1 on
+  the beat; the words themselves up to 2.35 times as bright). The halo's width is a share of the view's height
+  (1/75): the camera counts in pixels, so the fixed width it had until 1.3.0 shrank to a thin outline on a
+  full Retina screen, which looked faint. Judge the glow in pictures as high as the real screen, not in small
+  ones. The dragons take 80% of the beat, so the wider halo stays the flower's. (A coloured halo painted on the
+  backdrop was tried too: it only looked like a brighter backdrop.) Even the softest beat gets 42% of the
+  lift, so each one can be seen. The stem and leaves take 72% of the lift: green looks far brighter than pink, and their
   words would drown. On every beat the words brighten and lift towards white, the
   dragons' eyes and nostrils flare and the camera's bloom swells; on the first beat of each bar a band
   of light also sweeps up the flower and dragons in 0.75 s. Bar downbeats hit hardest, choruses harder.

@@ -52,6 +52,7 @@ final class LiveTicker: NSObject, SCNSceneRendererDelegate {
 // Still of the ending fire: BloomPreview --fire out.png
 if args.count > 2, args[1] == "--fire" {
     let b = BloomScene()
+    b.setViewHeight(1000)
     b.playsIntro = false
     b.show(genome: FlowerGenome.from(title: "Pink And White"), palette: Palette.fallback(seed: 2))
     let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
@@ -120,6 +121,7 @@ if args.count > 2, args[1] == "--ui" {
     let size = CGSize(width: 1400, height: 860)
     let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C), RGB(hex: 0x1A0A2E)]
     let b = BloomScene()
+    b.setViewHeight(size.height)
     b.playsIntro = false
     b.show(genome: FlowerGenome.from(title: title), palette: pal)
     b.setRhythm(.steady(bpm: 120, duration: 200))
@@ -261,6 +263,7 @@ if args.count > 2, args[1] == "--lyrics" {
     ]
     for (name, pal) in palettes {
         let b = BloomScene()
+        b.setViewHeight(size.height)
         b.playsIntro = false
         b.show(genome: FlowerGenome.from(title: title), palette: pal)
         b.setRhythm(.steady(bpm: 120, duration: 200))
@@ -301,6 +304,7 @@ if args.count > 2, args[1] == "--dragon" {
     let dir = URL(fileURLWithPath: args[2])
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let b = BloomScene()
+    b.setViewHeight(640)
     b.playsIntro = false
     b.focus = SIMD3(0, 0.3, 0)
     b.show(genome: FlowerGenome.from(title: args.count > 3 ? args[3] : "Die For You"), palette: [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)])
@@ -386,6 +390,7 @@ if args.count > 2, args[1] == "--ride" {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let title = args.count > 3 ? args[3] : "Die For You"
     let b = BloomScene()
+    b.setViewHeight(700)
     b.playsIntro = false
     b.focus = SIMD3(0, 0.3, 0)
     let pal = [RGB(hex: 0xC2185B), RGB(hex: 0xF8BBD0), RGB(hex: 0x4A148C)]
@@ -448,6 +453,7 @@ if args.count > 3, args[1] == "--art" {
     let pal = Palette.extract(from: img)
     print(pal.map { String(format: "(%.2f %.2f %.2f)", $0.r, $0.g, $0.b) }.joined(separator: " "))
     let b = BloomScene()
+    b.setViewHeight(700)
     b.playsIntro = false
     b.focus = SIMD3(0, 0.3, 0)
     b.show(genome: FlowerGenome.from(title: args.count > 4 ? args[4] : "Bound 2"), palette: pal)
@@ -486,6 +492,7 @@ if args.count > 6, args[1] == "--loop" {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let secs = Double(args[4])!, size = CGSize(width: Double(args[5])!, height: Double(args[6])!)
     let b = BloomScene()
+    b.setViewHeight(size.height)
     b.playsIntro = false
     b.show(genome: FlowerGenome.from(title: args[3]), palette: [0xC2185B, 0xF8BBD0, 0x4A148C].map { RGB(hex: $0) })
     let length = 3600.0                      // the first petal would leave at 30 s
@@ -581,6 +588,7 @@ if args.count > 2, args[1] == "--stem" {
     for (i, kind) in kinds.enumerated() {
         autoreleasepool {
             let b = BloomScene()
+            b.setViewHeight(900)
             b.playsIntro = false
             b.focus = SIMD3(0, 0.3, 0)
             var g = FlowerGenome.from(title: title)
@@ -626,6 +634,7 @@ if args.count > 2, args[1] == "--bud" {
     for (i, kind) in kinds.enumerated() {
         autoreleasepool {
             let b = BloomScene()
+            b.setViewHeight(800)
             b.playsIntro = false
             b.focus = SIMD3(0, 0.3, 0)
             var g = FlowerGenome.from(title: title)
@@ -672,7 +681,9 @@ if args.count > 3, args[1] == "--stills" {
                                 [0x2B59C3, 0x9DB4C0, 0x7B2CBF], [0xE63946, 0xF1FAEE, 0x1D3557],
                                 [0x9B5DE5, 0xF15BB5, 0x00BBF9]]
     for (i, title) in args[3...].enumerated() {
+        let wide = ProcessInfo.processInfo.environment["STILL_W"].flatMap(Double.init) ?? 1280
         let b = BloomScene()
+        b.setViewHeight(wide * 0.625)
         b.playsIntro = false
         b.focus = SIMD3(0, 0.3, 0)
         let g = FlowerGenome.from(title: title)
@@ -681,7 +692,6 @@ if args.count > 3, args[1] == "--stills" {
         let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         r.scene = b.scene
         r.pointOfView = b.cameraNode
-        let wide = ProcessInfo.processInfo.environment["STILL_W"].flatMap(Double.init) ?? 1280
         let img = r.snapshot(atTime: 7, with: CGSize(width: wide, height: wide * 0.625), antialiasingMode: .multisampling4X)
         let rep = NSBitmapImageRep(data: img.tiffRepresentation!)!
         try! rep.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent(String(format: "s_%02d.png", i)))
@@ -701,6 +711,7 @@ let songs: [(String, [UInt32])] = [
 ]
 
 let bloom = BloomScene()
+bloom.setViewHeight(800)
 let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
 renderer.scene = bloom.scene
 renderer.pointOfView = bloom.cameraNode

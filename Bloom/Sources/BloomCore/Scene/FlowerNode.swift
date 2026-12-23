@@ -194,7 +194,7 @@ public final class FlowerNode: SCNNode {
     /// How much of its light a colour keeps in a crowded bloom: yellows, greens and pale blues look far
     /// brighter than reds and violets, and would burn out to white where petals overlap.
     static func even(_ c: SIMD3<Float>) -> Float {
-        min(sqrt(0.42 / max(simd_dot(c, SIMD3(0.3, 0.59, 0.11)), 0.01)), 1)
+        min(pow(0.42 / max(simd_dot(c, SIMD3(0.3, 0.59, 0.11)), 0.01), 0.8), 1)
     }
 
     /// How crowded a bloom is: 0 for an open one, whose petals hardly overlap … 1 for one that is all layers
@@ -205,7 +205,7 @@ public final class FlowerNode: SCNNode {
     /// How brightly the petals' words shine: less in a crowded bloom, less still in a packed one (a
     /// ranunculus, a peony). An anemone's dozen broad petals leave no white-hot heart, so it can take more.
     static func gain(_ petals: [PetalSpec], _ kind: FlowerKind) -> Float {
-        (7.2 - 2.6 * crowd(petals) - 1.1 * smoothstep(6.5, 12, layers(petals))) * (kind == .anemone ? 1.5 : 1)
+        (8.3 - 2.45 * crowd(petals) - 1.9 * smoothstep(6.5, 12, layers(petals))) * (kind == .anemone ? 1.28 : 1)
     }
     /// How brightly the petals' rims shine: brightest where layer lies on layer, for them to be told apart,
     /// but not in a packed bloom, which has so many rims that they would run together into white.
@@ -225,7 +225,10 @@ public final class FlowerNode: SCNNode {
         let vary = shade * (1 - max(crowd, 0.4) * (1 - even(base)))
         let glow = mixc(lifted(heart, crowd: crowd), white, 0.2) * 1.15
         let bright: Float = rims - (0.35 + 0.5 * crowd) * sp.depth
-        let edge = mixc(base, white, 0.6 - 0.4 * sp.depth) * bright
+        // In a crowd the inner petals' rims lie close together, most of all from the side: as bright as the outer
+        // ones they would run into one white patch, the pale ones first. Their words take some of that light instead.
+        let calm = 1 - crowd * min(sp.depth * 1.6, 1) * (1 - 0.7 * even(base))
+        let edge = mixc(base, white, 0.6 - 0.4 * sp.depth) * bright * calm
         let veins: Float = small ? 2 : 4, grain = small ? SIMD2<Float>(12, 6) : SIMD2(34, 16)
         return { s, a in
             var c = base * (0.5 + 0.5 * smoothstep(0, 0.75, s))
@@ -236,7 +239,7 @@ public final class FlowerNode: SCNNode {
             c *= 1 + 0.55 * vein * smoothstep(1.0, 0.3, 1.1 - s) * (1 - smoothstep(0.75, 0.98, s))
             // Bright, glowing rim — the petal's outline is what you read first, most of all in a crowd.
             let rim = smoothstep(0.86, 1.0, s)
-            c *= (1 - (0.45 + 0.5 * crowd) * sp.depth) * vary
+            c *= (1 - (0.45 + 0.35 * crowd) * sp.depth) * vary
             c = mixc(c, edge, rim * (0.9 - 0.4 * sp.depth))
             if sp.spots > 0, s < 0.62, s > 0.12, hash2(floor(s * grain.x), floor(a * grain.y), seed) > 0.84 { c *= 0.3 }
             return lin(c)
@@ -444,7 +447,7 @@ public final class FlowerNode: SCNNode {
         bud.setGlow(pulse: pulse, reveal: reveal, wave: wave, waveY: waveY)
     }
     /// How much of the beat's lift the petals take.
-    static func lift(_ crowd: Float) -> Float { 0.85 - 0.42 * crowd }
+    static func lift(_ crowd: Float) -> Float { 1.06 - 0.68 * crowd }
 
     /// Where the bloom is in `view` (the camera's world transform, inverted): its front petals stand out
     /// brighter from the ones behind.

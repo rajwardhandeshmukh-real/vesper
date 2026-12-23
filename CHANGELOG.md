@@ -2,6 +2,15 @@
 
 All notable changes to Vesper. Versions follow [semantic versioning](https://semver.org).
 
+## 1.3.1 — 2026-12-23
+
+The flower glows more, all the time and on every beat.
+
+- **A stronger glow.** The soft light round the flower is about one and a half to two times as strong between
+  beats, and it swells further on each beat.
+- **Just as soft on a big screen.** The glow used to shrink to a thin outline on a full Retina screen. It now
+  keeps its width in every window and on every display.
+
 ## 1.3.0 — 2026-12-23
 
 As the flower lets go, the bud beside it opens. And more glow, better dragons, and a way back from a zoom.

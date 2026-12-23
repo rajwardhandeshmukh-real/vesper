@@ -136,8 +136,8 @@ public final class BloomScene {
         cam.wantsHDR = true
         cam.bloomIntensity = Self.bloomBase           // every word glows
         cam.bloomThreshold = 0.5
-        cam.bloomBlurRadius = 8
-        cam.bloomIterationCount = 3                   // a tight glow, then wider and softer ones round it
+        cam.bloomBlurRadius = Self.haloWidth * viewHeight
+        cam.bloomIterationCount = 5                   // a tight glow, then wider and softer ones round it
         cam.bloomIterationSpread = 0.5
         cam.vignettingIntensity = 0.35
         cam.vignettingPower = 0.8
@@ -520,7 +520,21 @@ public final class BloomScene {
     // MARK: Music
 
     /// How brightly everything glows: the camera's bloom, and how much more on the beat.
-    static let bloomBase: CGFloat = 1.6, bloomBeat: CGFloat = 0.9
+    static let bloomBase: CGFloat = 2.3, bloomBeat: CGFloat = 1.8
+    /// How wide the glow's softest layer starts, as a share of the view's height. The camera counts in pixels, so
+    /// a fixed number made a wide glow in a small window and a thin outline on a full Retina screen.
+    static let haloWidth: CGFloat = 1 / 75
+    private var viewHeight: CGFloat = 1800
+    /// Tell the scene how many pixels high it is drawn (any thread), so its glow looks the same on every screen.
+    public func setViewHeight(_ pixels: CGFloat) {
+        enqueue { [weak self] in
+            guard let self, pixels > 1 else { return }
+            self.viewHeight = pixels
+            self.cameraNode.camera?.bloomBlurRadius = Self.haloWidth * pixels
+        }
+    }
+    /// The dragons take this much of the beat, so that the wider halo is the flower's.
+    static let dragonBeat: Float = 0.8
     /// How much brighter the words themselves get on a beat, and how much of that even the softest beat has.
     static let beatGain: Float = 1.35, softestBeat: Float = 0.42
     /// How hard a beat of this strength (0…1) lights everything up.
@@ -916,7 +930,7 @@ public final class BloomScene {
             d.surgeOut = 0.18 * max(surge, 0)
             d.update(time: time, dt: dt, surge: surge, jawOpen: jaw)
         }
-        for d in dragons { d.setGlow(pulse: glow, wave: wave, waveY: waveY) }
+        for d in dragons { d.setGlow(pulse: glow * Self.dragonBeat, wave: wave, waveY: waveY) }
         followMouths()
         moveCamera(dt)
         flower?.setDepth(view: cameraNode.simdWorldTransform.inverse)

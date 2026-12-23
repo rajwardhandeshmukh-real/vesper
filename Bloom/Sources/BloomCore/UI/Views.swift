@@ -1107,6 +1107,11 @@ final class ZoomableSceneView: SCNView {
     override var acceptsFirstResponder: Bool { true }
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
 
+    // The glow is as wide on every screen: it needs to know how many pixels high the view is.
+    override func layout() { super.layout(); tellHeight() }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); tellHeight() }
+    private func tellHeight() { if window != nil { bloom?.setViewHeight(convertToBacking(bounds).height) } }
+
     private func ndc(_ e: NSEvent) -> SIMD2<Float> {
         let p = convert(e.locationInWindow, from: nil)
         return SIMD2(Float(p.x / max(bounds.width, 1) * 2 - 1), Float(p.y / max(bounds.height, 1) * 2 - 1))
