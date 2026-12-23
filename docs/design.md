@@ -331,9 +331,11 @@ when chosen in System Settings.
   download and install steps. The 3D is the app's own: `BloomPreview --webexport site/scene "Vesper"`
   writes the flower and dragons for "Vesper" (nodes, meshes, materials, word textures, the bud in nine
   steps of opening, the dragons' paths and clearance), and `site/js/vesper3d.js` ports the glow shader,
-  backdrop, dragon skin and swim, ride camera, bud, petal fall and fire. The page's bloom pass spreads
-  wider than SceneKit's, so each part has its own share of the app's light there (`SHARE`, `LIFT`,
-  `HALO`) and the brightest words level off; only the burst lets go. The beat is steady at 84 bpm and
+  backdrop, dragon skin and swim, ride camera, bud, petal fall and fire. The page's bloom pass is
+  stronger than SceneKit's and weighs green above pink, so each part has its own share of the app's light there
+  (`SHARE`, `LIFT`, `HALO`) and the brightest words level off. Its halo is weighted to hug the petals as the app's
+  does, and is capped (`HALO.most`) so that it swells round the flower without filling the gaps between the
+  words; only the burst lifts the cap a little. The beat is steady at 84 bpm and
   the lyrics are made up; `story.js` draws them as the app does (`LyricLook`): letters rise in, words
   fill with light, loud words are bigger and held ones swell, a second voice sings smaller underneath,
   and a said line drifts up, flares once in the album's colour and melts into light as the next rises

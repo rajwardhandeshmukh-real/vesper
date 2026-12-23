@@ -61,7 +61,7 @@ em { font-style: italic; color: #fff; }
   inset: 0;
   height: 100vh;
   height: 100lvh;
-  background: var(--night) url("media/vesper-loop.jpg") 68% 50% / cover no-repeat;
+  background: var(--night) url("media/vesper-loop.jpg?v=2") 68% 50% / cover no-repeat;
   opacity: 0;
   pointer-events: none;
   animation: poster 1s ease 0.9s forwards;
